@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ELEMENTS, SEASONS, STATUSES, getTypeMultiplier } from '../data/elements.js';
 import { SKILLS, findAvailableCombos } from '../data/skills.js';
 import { SPECIES, SEAL_CARDS, createMonsterInstance, applyLevelUp } from '../data/monsters.js';
-import { createMonsterMesh, createSceneryPlaceholder, animateActor, flashHit } from './modelFactory.js';
+import { createMonsterMesh, createSceneryPlaceholder, animateActor, triggerActorAction } from './modelFactory.js';
 
 function smoothMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -126,6 +126,7 @@ export class BattleEngine {
       mon.mp = Math.max(mon.mp, Math.round(mon.maxMp * 0.6));
       const mesh = createMonsterMesh(mon.speciesId, { isRareLv1: mon.isRareLv1, faceRight: true });
       mesh.position.copy(allyPositions[i]);
+      mesh.lookAt(enemyPositions[0].x, 0, enemyPositions[0].z);
       this.group.add(mesh);
       this.allies.push({ mon, mesh, homePos: allyPositions[i].clone() });
     }
@@ -136,6 +137,7 @@ export class BattleEngine {
       const mon = createMonsterInstance(spec.speciesId, spec.level, { isRareLv1: !!spec.isRareLv1 });
       const mesh = createMonsterMesh(mon.speciesId, { isRareLv1: mon.isRareLv1, faceRight: false });
       mesh.position.copy(enemyPositions[i]);
+      mesh.lookAt(allyPositions[0].x, 0, allyPositions[0].z);
       this.group.add(mesh);
       this.enemies.push({ mon, mesh, homePos: enemyPositions[i].clone() });
     }
@@ -408,6 +410,8 @@ export class BattleEngine {
 
     const midFrom = a1.mesh.position.clone().add(a2.mesh.position).multiplyScalar(0.5);
     const targetPositions = targets.map((t) => t.mesh.position);
+    triggerActorAction(a1.mesh, 'attack', targetPositions[0]);
+    triggerActorAction(a2.mesh, 'attack', targetPositions[0]);
 
     await this.vfx.playSkill(sk.id, midFrom, targetPositions, () => {
       for (const tSlot of targets) {
@@ -489,6 +493,7 @@ export class BattleEngine {
     }
 
     if (!targetSlots.length) return;
+    triggerActorAction(actorSlot.mesh, 'attack', targetSlots[0].mesh.position);
 
     await this.vfx.playSkill(sk.id, actorSlot.mesh.position, targetSlots.map((s) => s.mesh.position), () => {
       if (sk.cat === 'season' && sk.seasonId) {
@@ -569,10 +574,8 @@ export class BattleEngine {
     }
 
     def.hp = Math.max(0, def.hp - dmg);
-    // Hit flash + recoil + floating 3D-projected damage popup!
-    flashHit(defenderSlot.mesh);
-    defenderSlot.mesh.position.y = 0.25;
-    setTimeout(() => { if (defenderSlot.mesh) defenderSlot.mesh.position.y = 0; }, 140);
+    // Trigger skeletal Hit animation + recoil + floating 3D-projected damage popup!
+    triggerActorAction(defenderSlot.mesh, 'hit');
     if (this.cb.onFloatText) {
       const label = typeMult > 1.05 ? `-${dmg} 絕佳!` : (isCrit ? `-${dmg} 暴擊!` : `-${dmg}`);
       const color = typeMult > 1.05 ? '#f97316' : (isCrit ? '#ef4444' : '#ffffff');
@@ -667,7 +670,7 @@ export class BattleEngine {
   update(dt, t, camera = null) {
     if (!this.group.visible) return;
     for (const s of [...this.allies, ...this.enemies]) {
-      if (s.mon.hp > 0 && s.mesh.visible) animateActor(s.mesh, t, camera);
+      if (s.mon.hp > 0 && s.mesh.visible) animateActor(s.mesh, t, dt, camera, false);
     }
     for (const p of this.particles) {
       p.mesh.position.y -= p.speed * dt;

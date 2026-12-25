@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ELEMENTS, SEASONS, STATUSES } from './data/elements.js';
 import { SKILLS } from './data/skills.js';
 import { SEAL_CARDS, createMonsterInstance, getGradeLabel } from './data/monsters.js';
-import { preloadVfxAssets } from './engine/modelFactory.js';
+import { preloadVfxAssets, registerRuntimeTripoGlb } from './engine/modelFactory.js';
 import { Overworld } from './engine/world.js';
 import { VFXPlayer } from './engine/vfxPlayer.js';
 import { BattleEngine } from './engine/battleEngine.js';
@@ -386,6 +386,50 @@ function renderPartyModal() {
 
 document.getElementById('btn-party').addEventListener('click', () => { renderPartyModal(); partyModal.classList.remove('hidden'); });
 document.getElementById('btn-close-party').addEventListener('click', () => partyModal.classList.add('hidden'));
+
+// Tripo 3D Rigged GLB Live Importer UI
+const tripoModal = document.getElementById('tripo-modal');
+const tripoTarget = document.getElementById('tripo-target');
+const tripoFile = document.getElementById('tripo-file');
+const tripoStatus = document.getElementById('tripo-status');
+const tripoClipsEl = document.getElementById('tripo-clips');
+
+document.getElementById('btn-tripo').addEventListener('click', () => tripoModal.classList.remove('hidden'));
+document.getElementById('btn-close-tripo').addEventListener('click', () => tripoModal.classList.add('hidden'));
+
+tripoFile.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const targetId = tripoTarget.value;
+  tripoStatus.textContent = `⏳ 正在解析 ${file.name} 與骨骼動畫軌道…`;
+  tripoClipsEl.innerHTML = '';
+  try {
+    const info = await registerRuntimeTripoGlb(targetId, file);
+    // If target is a starter in party, also promote to follower if needed or refresh world immediately!
+    overworld.refreshActorModels(state.party[0].speciesId);
+    const clipList = info.clips.length ? info.clips.join('、') : '（未偵測到內嵌動畫軌道，僅載入靜態 3D 模型）';
+    tripoStatus.innerHTML = `✅ 已成功掛載 <b>${info.fileName}</b> 到 <b>${targetId}</b>！<br/>偵測到骨骼動畫（${info.clips.length} 條）：${clipList}`;
+    if (info.clips.length) {
+      tripoClipsEl.innerHTML = info.clips.map((name) =>
+        `<button data-test-clip="${name}" class="glass-pill action-chip" style="padding:5px 10px;font-size:11px;">▶ 測試播放：${name}</button>`
+      ).join('');
+      tripoClipsEl.querySelectorAll('[data-test-clip]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const clipName = btn.dataset.testClip;
+          const actor = targetId === 'player'
+            ? overworld.player
+            : (overworld.follower?.userData?.speciesId === targetId
+              ? overworld.follower
+              : overworld.visibleMobs.find((m) => m.speciesId === targetId)?.mesh);
+          if (actor?.userData?.playClipName) actor.userData.playClipName(clipName);
+        });
+      });
+    }
+  } catch (err) {
+    tripoStatus.textContent = `❌ 載入失敗：${err?.message || err}`;
+  }
+  tripoFile.value = '';
+});
 document.getElementById('btn-test-2v2').addEventListener('click', () => {
   enterBattle({
     type: 'quick_2v2', mode: '2v2',

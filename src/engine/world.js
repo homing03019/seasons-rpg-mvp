@@ -106,6 +106,28 @@ export class Overworld {
     this.group.add(this.follower);
   }
 
+  refreshActorModels(followerSpeciesId) {
+    // Refresh player & follower & roaming mobs after importing a Tripo .glb at runtime!
+    const oldPos = this.player.position.clone();
+    const oldRot = this.player.rotation.y;
+    this.group.remove(this.player);
+    this.player = createPlayerModel();
+    this.player.position.copy(oldPos);
+    this.player.rotation.y = oldRot;
+    this.group.add(this.player);
+
+    this.setFollower(followerSpeciesId);
+    for (const mob of this.visibleMobs) {
+      const mPos = mob.mesh.position.clone();
+      const vis = mob.mesh.visible;
+      this.group.remove(mob.mesh);
+      mob.mesh = createMonsterMesh(mob.speciesId, { isRareLv1: mob.isRareLv1, faceRight: false });
+      mob.mesh.position.copy(mPos);
+      mob.mesh.visible = vis;
+      this.group.add(mob.mesh);
+    }
+  }
+
   _buildDiorama() {
     const g = this.group;
 
@@ -417,18 +439,22 @@ export class Overworld {
       this.player.position.y *= 0.85;
     }
 
+    // Animate skeletal player walk/idle if Tripo rigged player.glb is loaded!
+    animateActor(this.player, t, dt, camera, moving);
     if (this.follower) {
       const desired = new THREE.Vector3(
         this.player.position.x - Math.sin(this.player.rotation.y) * 1.65,
         0,
         this.player.position.z - Math.cos(this.player.rotation.y) * 1.65
       );
+      const followerMoving = this.followerPos.distanceTo(desired) > 0.22;
       if (this.followerPos.distanceTo(desired) > 0.15) {
         this.followerPos.lerp(desired, Math.min(1, dt * 6));
+        this.follower.lookAt(this.player.position.x, this.follower.position.y, this.player.position.z);
       }
       this.follower.position.x = this.followerPos.x;
       this.follower.position.z = this.followerPos.z;
-      animateActor(this.follower, t, camera, moving ? 1.55 : 0.75);
+      animateActor(this.follower, t, dt, camera, followerMoving);
     }
 
     const now = performance.now();
@@ -441,9 +467,10 @@ export class Overworld {
       }
       const mx = mob.homeX + Math.sin(t * 0.7 + mob.phase) * 1.8;
       const mz = mob.homeZ + Math.cos(t * 0.55 + mob.phase) * 1.1;
+      mob.mesh.lookAt(mx, mob.mesh.position.y, mz);
       mob.mesh.position.x = mx;
       mob.mesh.position.z = mz;
-      animateActor(mob.mesh, t, camera);
+      animateActor(mob.mesh, t, dt, camera, true);
 
       if (canTrigger && Math.hypot(this.player.position.x - mx, this.player.position.z - mz) < 1.4) {
         this.lastEncounterTime = now;
