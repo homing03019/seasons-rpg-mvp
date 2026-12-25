@@ -2,7 +2,29 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const gltfLoader = new GLTFLoader();
-const glbCache = new Map();
+const glbPromiseCache = new Map();
+
+// Official Blender-authored Style A .glb models (automatically loaded everywhere!)
+const BLENDER_MODELS = {
+  sprout_rabbit: { path: './assets/models/sprout_rabbit.glb', scale: 1.05 },
+  flame_fox:     { path: './assets/models/flame_fox.glb',     scale: 1.08 },
+  deer_spring:   { path: './assets/models/deer_spring.glb',   scale: 1.08 },
+};
+
+function loadGlbCached(path) {
+  if (!glbPromiseCache.has(path)) {
+    const p = new Promise((resolve) => {
+      gltfLoader.load(
+        path,
+        (gltf) => resolve(gltf.scene),
+        undefined,
+        () => resolve(null)
+      );
+    });
+    glbPromiseCache.set(path, p);
+  }
+  return glbPromiseCache.get(path);
+}
 
 function mat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -411,30 +433,45 @@ function buildProceduralMonster(speciesId, isRareLv1 = false) {
   }
 }
 
-// Blender .glb drop-in ready loader with automatic procedural Style A fallback
+// Blender .glb loader with automatic procedural Style A fallback + shadows + Lv.1 rare halo
 export function createMonsterMesh(speciesId, { isRareLv1 = false, modelPath = null } = {}) {
   const root = new THREE.Group();
-  const procedural = buildProceduralMonster(speciesId, isRareLv1);
+  const procedural = buildProceduralMonster(speciesId, false);
   root.add(procedural);
   root.userData = { ...procedural.userData, speciesId };
 
-  // Non-blocking check: if user later drops a Blender .glb into assets/models/<id>.glb, swap seamlessly
-  if (modelPath && !glbCache.has(modelPath)) {
-    glbCache.set(modelPath, 'pending');
-    fetch(modelPath, { method: 'HEAD' }).then((res) => {
-      if (res.ok) {
-        gltfLoader.load(modelPath, (gltf) => {
-          glbCache.set(modelPath, gltf.scene);
-          root.remove(procedural);
-          root.add(gltf.scene.clone());
-        });
-      } else {
-        glbCache.set(modelPath, null);
-      }
-    }).catch(() => glbCache.set(modelPath, null));
-  } else if (modelPath && glbCache.get(modelPath) && glbCache.get(modelPath) !== 'pending') {
-    root.remove(procedural);
-    root.add(glbCache.get(modelPath).clone());
+  // Attach golden starlight halo directly to root so it stays visible on Blender .glb models!
+  if (isRareLv1) {
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.30, 0.034, 6, 18),
+      mat(0xfde047, { emissive: 0xfacc15, emissiveIntensity: 0.9 })
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.set(0, 1.78, 0.15);
+    root.add(halo);
+    root.userData.halo = halo;
+  }
+
+  const registered = BLENDER_MODELS[speciesId];
+  const resolvedPath = registered?.path || modelPath;
+  const targetScale = registered?.scale || 1.0;
+
+  if (resolvedPath) {
+    loadGlbCached(resolvedPath).then((sceneTemplate) => {
+      if (!sceneTemplate) return;
+      const instance = sceneTemplate.clone(true);
+      instance.scale.setScalar(targetScale);
+      instance.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      root.remove(procedural);
+      root.add(instance);
+      // Tail animation handled on procedural fallback only
+      delete root.userData.tail;
+    });
   }
 
   return root;
