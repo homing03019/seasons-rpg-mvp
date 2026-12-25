@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>四季封印師 RPG — Style A 3D MVP 原型</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- EXPLORATION HUD -->
+  <div id="explore-hud" class="hud-layer">
+    <div class="explore-top">
+      <div class="glass-pill loc-badge pointer-auto">
+        <span>🌸 春之起始村・微縮草地</span>
+        <span id="rank-badge" class="rank-tag">見習封印師 · 圖鑑 4/10</span>
+      </div>
+      <div class="quick-actions pointer-auto">
+        <button id="btn-party" class="glass-pill action-chip">🐾 隊伍與 7 圍圖鑑</button>
+        <button id="btn-test-2v2" class="glass-pill action-chip highlight">🔥 測試 2v2 合體技對戰</button>
+        <button id="btn-test-lv1" class="glass-pill action-chip">★ 測試 Lv.1 靈鹿封印</button>
+        <button id="btn-heal" class="glass-pill action-chip">💚 全隊回復</button>
+      </div>
+    </div>
+
+    <div class="glass-pill explore-bottom">
+      WASD / 方向鍵移動 · 右鍵拖曳或 Q/E 旋轉 26° 視角 · 進草叢暗雷 ／ 碰觸 ★Lv.1 靈鹿或東北光柱開打
+    </div>
+  </div>
+
+  <!-- BATTLE HUD (Four-Corner Floating + Right Slanted Command Column) -->
+  <div id="battle-hud" class="hud-layer hidden">
+    <div id="battle-season-badge" class="glass-pill battle-season-top">
+      🌸 春林場地 · 剩 4 回合 · 草/光 +25%
+    </div>
+
+    <div id="battle-enemies" class="battle-enemies pointer-auto"></div>
+    <div id="battle-allies" class="battle-allies pointer-auto"></div>
+
+    <div id="battle-drawer" class="glass-card sub-drawer pointer-auto hidden"></div>
+
+    <div id="battle-commands" class="cmd-column pointer-auto">
+      <button id="cmd-atk" class="cmd-btn"><span>⚔️ 普攻 <small>+20MP</small></span></button>
+      <button id="cmd-skill" class="cmd-btn"><span>✨ 技能招式 <i>›</i></span></button>
+      <button id="cmd-combo" class="cmd-btn"><span>🔥 ★ 合體技 <i>›</i></span></button>
+      <button id="cmd-seal" class="cmd-btn"><span>🃏 魔力封印 <i>›</i></span></button>
+      <button id="cmd-swap" class="cmd-btn"><span>🔄 換人上場 <i>›</i></span></button>
+      <button id="cmd-run" class="cmd-btn"><span>🏃 撤退逃跑</span></button>
+    </div>
+
+    <div id="battle-log" class="glass-pill battle-log">戰鬥開始！</div>
+  </div>
+
+  <!-- PARTY & 7-STAT GRADE MODAL -->
+  <div id="party-modal" class="modal-backdrop hidden">
+    <div class="glass-card modal-box">
+      <div class="modal-header">
+        <div>
+          <div style="font-size:17px;font-weight:800;">🐾 封印師隊伍與 7 圍成長檔位</div>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">前 2 隻會作為 2v2 先發上場（點「設為先發」可自由切換御四家組合體驗 6 種合體技！）</div>
+        </div>
+        <button id="btn-close-party" class="glass-pill action-chip">✕ 關閉</button>
+      </div>
+      <div id="party-grid" class="party-grid"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
