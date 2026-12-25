@@ -1,15 +1,37 @@
 import * as THREE from 'three';
-import { createMonsterMesh, createPlayerModel, animateActor } from './modelFactory.js';
+import { createMonsterMesh, createPlayerModel, createSceneryPlaceholder, animateActor } from './modelFactory.js';
 
-function flatMat(color, opts = {}) {
+function smoothMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
     color,
-    flatShading: true,
-    roughness: opts.roughness ?? 0.78,
-    metalness: opts.metalness ?? 0.04,
+    flatShading: false,
+    roughness: opts.roughness ?? 0.68,
+    metalness: opts.metalness ?? 0.03,
     emissive: opts.emissive ?? 0x000000,
     emissiveIntensity: opts.emissiveIntensity ?? 0,
   });
+}
+
+// Generate a soft painterly meadow canvas texture so the ground has warm dappled richness with zero hard grid seams!
+function createMeadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(256, 256, 30, 256, 256, 340);
+  g.addColorStop(0, '#96dc6c');
+  g.addColorStop(0.65, '#82cb5c');
+  g.addColorStop(1, '#6eb84e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  // Subtle organic dappled sunlit grass blobs
+  for (let i = 0; i < 220; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 10 + Math.random() * 28;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(176, 236, 118, 0.18)' : 'rgba(84, 158, 62, 0.14)';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export class Overworld {
@@ -18,18 +40,18 @@ export class Overworld {
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
-    this.colliders = []; // { x, z, r }
-    this.grassZones = []; // { x, z, rx, rz }
-    this.visibleMobs = []; // roaming visible encounters
-    this.duelPost = null; // 2v2 training arena beacon
+    this.colliders = [];
+    this.grassZones = [];
+    this.visibleMobs = [];
+    this.duelPost = null;
     this.tallGrassBlades = [];
 
     this.player = createPlayerModel();
-    this.player.position.set(0, 0, 4.5);
+    this.player.position.set(0, 0, 4.8);
     this.group.add(this.player);
 
     this.follower = null;
-    this.followerPos = new THREE.Vector3(1.1, 0, 5.2);
+    this.followerPos = new THREE.Vector3(1.15, 0, 5.4);
 
     this.stepAccum = 0;
     this.lastEncounterTime = 0;
@@ -41,7 +63,7 @@ export class Overworld {
   setFollower(speciesId) {
     if (this.follower) this.group.remove(this.follower);
     this.follower = createMonsterMesh(speciesId);
-    this.follower.scale.setScalar(0.85);
+    this.follower.scale.setScalar(0.86);
     this.follower.position.copy(this.followerPos);
     this.group.add(this.follower);
   }
@@ -49,204 +71,195 @@ export class Overworld {
   _buildDiorama() {
     const g = this.group;
 
-    // 1. Stylized Low-Poly Meadow Ground (checkerboard warm-green tiles + cobblestone village road)
-    const tileSize = 2.5;
-    for (let gx = -6; gx <= 6; gx++) {
-      for (let gz = -7; gz <= 6; gz++) {
-        const isMainPath = Math.abs(gx) <= 0 && gz >= -5 && gz <= 5;
-        const isCrossPath = gz === 0 && gx >= -4 && gx <= 4;
-        const isPath = isMainPath || isCrossPath;
-        const even = (gx + gz) % 2 === 0;
-        const col = isPath
-          ? (even ? 0xe5d6b8 : 0xd9c6a3)
-          : (even ? 0x8ad167 : 0x7fc65c);
-        const tile = new THREE.Mesh(new THREE.BoxGeometry(tileSize, 0.6, tileSize), flatMat(col));
-        tile.position.set(gx * tileSize, -0.3, gz * tileSize);
-        tile.receiveShadow = true;
-        g.add(tile);
-      }
+    // 1. Silky Smooth Rounded Storybook Island Meadow (48-segment curved edge, ZERO blocky square cliffs!)
+    const meadowTex = createMeadowTexture();
+    const islandTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(18.5, 17.8, 1.2, 48),
+      new THREE.MeshStandardMaterial({ map: meadowTex, roughness: 0.78, metalness: 0.02 })
+    );
+    islandTop.position.set(0, -0.6, -1.5);
+    islandTop.receiveShadow = true;
+    g.add(islandTop);
+
+    const earthBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(17.7, 15.0, 2.6, 48),
+      smoothMat(0x8f6b4e, { roughness: 0.85 })
+    );
+    earthBase.position.set(0, -2.5, -1.5);
+    g.add(earthBase);
+
+    // Rounded Warm Cobblestone Village Path Stones (smooth flat pebbles!)
+    const stoneMatA = smoothMat(0xe8dac0, { roughness: 0.72 });
+    const stoneMatB = smoothMat(0xdbc8a6, { roughness: 0.74 });
+    const addStone = (x, z, rx, rz, rot = 0, alt = false) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), alt ? stoneMatB : stoneMatA);
+      s.scale.set(rx, 0.06, rz);
+      s.position.set(x, 0.015, z);
+      s.rotation.y = rot;
+      s.receiveShadow = true;
+      g.add(s);
+    };
+    for (let z = 8.5; z >= -10.5; z -= 1.25) {
+      addStone(-0.48 + Math.sin(z * 0.7) * 0.14, z, 0.62, 0.46, z * 0.3, false);
+      addStone( 0.52 + Math.cos(z * 0.7) * 0.14, z - 0.45, 0.56, 0.44, -z * 0.25, true);
+    }
+    for (let x = -6.0; x <= 6.0; x += 1.35) {
+      if (Math.abs(x) < 1.1) continue;
+      addStone(x, 0.15 + Math.sin(x) * 0.18, 0.56, 0.44, x * 0.2, x > 0);
     }
 
-    // Diorama earthen cliff base skirt
-    const cliff = new THREE.Mesh(new THREE.BoxGeometry(33, 2.8, 36), flatMat(0x8a6548));
-    cliff.position.set(0, -1.95, -1.25);
-    g.add(cliff);
+    // 2. High-Craft Blender Storybook Cottages (`cottage.glb`)
+    this._placeCottage(-7.2, 3.0, 0.38);
+    this._placeCottage(7.4, 2.4, -0.42);
 
-    // 2. Cozy Timber-Framed Cottages (Style A)
-    this._addCottage(-7.5, 3.0, 0.3);
-    this._addCottage(7.8, 2.2, -0.35);
-
-    // 3. Low-Poly Trees framing the Spring Village & Meadow
-    const treePositions = [
-      [-11.5, 6.0, 1.15], [-12.2, 0.5, 1.3], [-10.5, -6.5, 1.2], [-12.0, -11.5, 1.35],
-      [11.2, 6.2, 1.2], [12.0, -1.5, 1.25], [10.8, -7.8, 1.15], [11.8, -12.2, 1.3],
-      [-5.5, -13.0, 1.25], [5.8, -13.5, 1.3], [-1.8, -14.8, 1.1], [2.4, -15.0, 1.2],
+    // 3. High-Craft Blender Lush Cloud-Canopy Oak Trees (`oak_tree.glb`)
+    const treeSpecs = [
+      [-11.6, 5.5, 1.15, 0.4], [-12.5, -0.8, 1.25, 1.2], [-10.8, -7.2, 1.18, 2.1], [-8.8, -12.0, 1.30, 0.8],
+      [ 11.4, 5.8, 1.18, 1.8], [ 12.2, -1.8, 1.22, 0.2], [ 10.6, -8.2, 1.12, 2.8], [ 8.5, -12.4, 1.28, 1.1],
+      [ -3.4, -14.8, 1.16, 0.5], [ 2.6, -15.0, 1.22, 2.4],
     ];
-    for (const [tx, tz, sc] of treePositions) {
-      this._addTree(tx, tz, sc);
+    for (const [tx, tz, sc, rot] of treeSpecs) {
+      const tree = createSceneryPlaceholder('oak_tree', sc);
+      tree.position.set(tx, 0, tz);
+      tree.rotation.y = rot;
+      g.add(tree);
+      this.colliders.push({ x: tx, z: tz, r: 0.9 * sc });
     }
 
-    // 4. Wooden Fences & Warm Lanterns
+    // 4. High-Craft Blender Curved Lanterns (`lantern.glb`) with Real Warm Point Lights!
+    this._placeLantern(-2.2, 3.8, 0.3);
+    this._placeLantern(2.2, -2.2, -2.5);
+
+    // 5. High-Craft Blender Mossy Meadow Boulders & Wildflowers (`meadow_rock.glb`)
+    for (const [rx, rz, sc, rot] of [[-4.2, 6.2, 1.0, 0.5], [4.5, 6.0, 0.9, 2.1], [-9.2, -3.5, 1.2, 1.2], [9.4, -4.2, 1.1, 3.0], [-1.8, -11.5, 1.05, 0.8]]) {
+      const rock = createSceneryPlaceholder('meadow_rock', sc);
+      rock.position.set(rx, 0, rz);
+      rock.rotation.y = rot;
+      g.add(rock);
+    }
+
+    // 6. Smooth Rounded Wooden Fences
     for (const fx of [-4.2, -2.5, 2.5, 4.2]) {
-      this._addFence(fx, 8.2);
+      this._addSmoothFence(fx, 8.6);
     }
-    this._addLantern(-2.2, 3.6);
-    this._addLantern(2.2, -2.4);
 
-    // 5. Interactive Tall Grass Patches (Dark Encounter Zones)
+    // 7. Interactive Lush Curved Tall Grass Patches (Dark Encounter Zones)
     this._addGrassZone(-5.8, -4.5, 2.8, 2.4);
     this._addGrassZone(6.2, -5.2, 2.8, 2.5);
     this._addGrassZone(-5.5, -10.0, 2.6, 2.2);
 
-    // 6. 2v2 Double-Battle Training Pedestal (Glowing Stone Arena Ring)
+    // 8. Smooth Glowing 2v2 Double-Battle Arena Beacon (NE)
     const arena = new THREE.Group();
-    arena.position.set(5.5, 0.05, -10.5);
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.35, 0.25, 8), flatMat(0xe2e8f0));
+    arena.position.set(5.4, 0.04, -10.4);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.35, 0.24, 32), smoothMat(0xf1f5f9, { roughness: 0.45 }));
     pad.receiveShadow = true;
     const glowRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.9, 0.08, 6, 20),
-      new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      new THREE.TorusGeometry(1.92, 0.08, 14, 42),
+      smoothMat(0xf97316, { emissive: 0xf97316, emissiveIntensity: 0.85, roughness: 0.2 })
     );
     glowRing.rotation.x = Math.PI / 2;
     glowRing.position.y = 0.16;
     const beacon = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.42, 0),
-      flatMat(0xfde047, { emissive: 0xf97316, emissiveIntensity: 0.7 })
+      new THREE.SphereGeometry(0.36, 22, 16),
+      smoothMat(0xfde047, { emissive: 0xf97316, emissiveIntensity: 0.9, roughness: 0.12 })
     );
+    beacon.scale.set(0.85, 1.25, 0.85);
     beacon.position.y = 1.6;
     arena.add(pad, glowRing, beacon);
     arena.userData.beacon = beacon;
     g.add(arena);
-    this.duelPost = { x: 5.5, z: -10.5, r: 2.0, mesh: arena };
+    this.duelPost = { x: 5.4, z: -10.4, r: 2.0, mesh: arena };
 
-    // 7. Distant Four-Season Continent Horizon (Visible with Angle 2 26° Rotatable Camera!)
-    // Winter Snow Mountain (NW)
-    this._addMountain(-24, -44, 15, 21, 0x7a9cc2, 0xf2f7fc);
-    this._addMountain(-11, -50, 12, 16, 0x88a8cc, 0xf2f7fc);
-    // Summer Volcano (NE)
-    this._addMountain(22, -46, 15, 19, 0x9b6654, 0xf97316);
-    // Autumn Golden Hill (East)
-    this._addMountain(38, -24, 13, 12, 0xc98a42, 0xe85d35);
-    // Fluffy Low-Poly Sky Clouds
-    for (const [cx, cy, cz, s] of [[-18, 17, -34, 1.5], [4, 19, -40, 1.8], [24, 16, -30, 1.4], [-30, 15, -14, 1.3]]) {
-      this._addCloud(cx, cy, cz, s);
+    // 9. Smooth Distant Four-Season Horizon Peaks & Fluffy Rounded Clouds (ZERO jagged cones!)
+    this._addSmoothMountain(-24, -46, 16, 21, 0x82a4c9, 0xf5f9fe);
+    this._addSmoothMountain(-10, -52, 13, 16, 0x90b0d2, 0xf5f9fe);
+    this._addSmoothMountain(22, -48, 16, 19, 0xa4715d, 0xf97316);
+    this._addSmoothMountain(38, -26, 14, 12, 0xcf9148, 0xe8643a);
+    for (const [cx, cy, cz, s] of [[-18, 17, -34, 1.5], [4, 19, -40, 1.85], [24, 16, -30, 1.45], [-30, 15, -14, 1.35]]) {
+      this._addSmoothCloud(cx, cy, cz, s);
     }
   }
 
-  _addCottage(x, z, rotY = 0) {
-    const c = new THREE.Group();
-    c.position.set(x, 0, z);
-    c.rotation.y = rotY;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.5, 3.0), flatMat(0xf5e8cf));
-    wall.position.y = 1.25;
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    c.add(wall);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.05, 2.1, 4), flatMat(0xd66840));
-    roof.position.y = 3.5;
-    roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
-    c.add(roof);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.35, 0.14), flatMat(0x7c4b2e));
-    door.position.set(0, 0.68, 1.5);
-    c.add(door);
-    for (const wx of [-1.05, 1.05]) {
-      const win = new THREE.Mesh(
-        new THREE.BoxGeometry(0.58, 0.58, 0.12),
-        flatMat(0xffd773, { emissive: 0xffae26, emissiveIntensity: 0.45 })
-      );
-      win.position.set(wx, 1.35, 1.5);
-      c.add(win);
-    }
-    this.group.add(c);
-    this.colliders.push({ x, z, r: 2.3 });
+  _placeCottage(x, z, rotY) {
+    const cot = createSceneryPlaceholder('cottage', 1.0);
+    cot.position.set(x, 0, z);
+    cot.rotation.y = rotY;
+    this.group.add(cot);
+    this.colliders.push({ x, z, r: 2.35 });
   }
 
-  _addTree(x, z, s = 1) {
-    const t = new THREE.Group();
-    t.position.set(x, 0, z);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.3 * s, 1.4 * s, 6), flatMat(0x8b5a3c));
-    trunk.position.y = 0.7 * s;
-    trunk.castShadow = true;
-    t.add(trunk);
-    const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15 * s, 0), flatMat(0x5eb857));
-    c1.position.y = 2.0 * s;
-    c1.castShadow = true;
-    const c2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.82 * s, 0), flatMat(0x79d166));
-    c2.position.set(0.35 * s, 2.75 * s, 0.2 * s);
-    c2.castShadow = true;
-    t.add(c1, c2);
-    this.group.add(t);
-    this.colliders.push({ x, z, r: 0.75 * s });
+  _placeLantern(x, z, rotY) {
+    const lan = createSceneryPlaceholder('lantern', 1.0);
+    lan.position.set(x, 0, z);
+    lan.rotation.y = rotY;
+    const warmLight = new THREE.PointLight(0xffd27d, 2.2, 8.5);
+    warmLight.position.set(0, 1.95, 0.45);
+    lan.add(warmLight);
+    this.group.add(lan);
   }
 
-  _addFence(x, z) {
+  _addSmoothFence(x, z) {
     const f = new THREE.Group();
     f.position.set(x, 0, z);
+    const wood = smoothMat(0x9b6b43, { roughness: 0.72 });
+    const barMat = smoothMat(0xb58152, { roughness: 0.7 });
     for (const px of [-0.6, 0.6]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.16), flatMat(0x9b6b43));
+      const p = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.72, 6, 12), wood);
       p.position.set(px, 0.42, 0);
       p.castShadow = true;
       f.add(p);
     }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.1), flatMat(0xb07d4f));
-    bar.position.y = 0.58;
+    const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 1.36, 6, 12), barMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.y = 0.56;
     f.add(bar);
     this.group.add(f);
   }
 
-  _addLantern(x, z) {
-    const l = new THREE.Group();
-    l.position.set(x, 0, z);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.9, 0.14), flatMat(0x6e472b));
-    post.position.y = 0.95;
-    post.castShadow = true;
-    const lamp = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.24, 0),
-      flatMat(0xffe07d, { emissive: 0xffb703, emissiveIntensity: 0.8 })
-    );
-    lamp.position.y = 2.0;
-    l.add(post, lamp);
-    this.group.add(l);
-  }
-
   _addGrassZone(x, z, rx, rz) {
     this.grassZones.push({ x, z, rx, rz });
-    // Darker rich meadow base patch
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(rx * 2, 0.08, rz * 2), flatMat(0x52a648));
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(rx, rx * 1.04, 0.08, 28),
+      smoothMat(0x55ab48, { roughness: 0.82 })
+    );
+    pad.scale.set(1, 1, rz / rx);
     pad.position.set(x, 0.02, z);
     pad.receiveShadow = true;
     this.group.add(pad);
 
-    const bladeMat = flatMat(0x3f963d);
-    for (let i = 0; i < 24; i++) {
-      const bx = x + (Math.random() - 0.5) * (rx * 1.85);
-      const bz = z + (Math.random() - 0.5) * (rz * 1.85);
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.72, 4), bladeMat);
-      blade.position.set(bx, 0.36, bz);
+    const bladeMat = smoothMat(0x3f983c, { roughness: 0.62 });
+    const bladeGeo = new THREE.CapsuleGeometry(0.075, 0.55, 5, 10);
+    for (let i = 0; i < 28; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = Math.sqrt(Math.random()) * 0.88;
+      const bx = x + Math.cos(a) * rx * dist;
+      const bz = z + Math.sin(a) * rz * dist;
+      const blade = new THREE.Mesh(bladeGeo, bladeMat);
+      blade.position.set(bx, 0.28, bz);
+      blade.scale.set(0.85, 0.85 + Math.random() * 0.4, 0.45);
       blade.rotation.y = Math.random() * Math.PI;
       this.group.add(blade);
       this.tallGrassBlades.push({ mesh: blade, phase: Math.random() * 6.28 });
     }
   }
 
-  _addMountain(x, z, r, h, baseCol, capCol) {
+  _addSmoothMountain(x, z, r, h, baseCol, capCol) {
     const m = new THREE.Group();
-    m.position.set(x, -1, z);
-    const base = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), flatMat(baseCol));
+    m.position.set(x, -1.5, z);
+    const base = new THREE.Mesh(new THREE.ConeGeometry(r, h, 28), smoothMat(baseCol, { roughness: 0.85 }));
     base.position.y = h / 2;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.42, 5), flatMat(capCol));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.42, 28), smoothMat(capCol, { roughness: 0.72 }));
     cap.position.y = h * 0.79;
     m.add(base, cap);
     this.group.add(m);
   }
 
-  _addCloud(x, y, z, s) {
+  _addSmoothCloud(x, y, z, s) {
     const c = new THREE.Group();
     c.position.set(x, y, z);
-    const m = flatMat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.18 });
-    for (const [ox, oy, r] of [[0, 0, 1.4], [-1.3, -0.25, 1.0], [1.35, -0.2, 1.05]]) {
-      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 0), m);
+    const m = smoothMat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.24, roughness: 0.9 });
+    for (const [ox, oy, r] of [[0, 0, 1.45], [-1.3, -0.25, 1.05], [1.35, -0.2, 1.1], [0.4, 0.45, 0.95]]) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r * s, 18, 14), m);
       puff.position.set(ox * s, oy * s, 0);
       c.add(puff);
     }
@@ -254,7 +267,6 @@ export class Overworld {
   }
 
   _spawnVisibleMobs() {
-    // 1. Visible Rare Lv.1 Spring Spirit Fawn (Golden Starlight Halo!)
     const rareDeer = createMonsterMesh('deer_spring', { isRareLv1: true });
     rareDeer.position.set(-0.5, 0, -6.2);
     this.group.add(rareDeer);
@@ -272,7 +284,6 @@ export class Overworld {
       respawnAt: 0,
     });
 
-    // 2. Visible Roaming Dusk Moth near northern grove
     const moth = createMonsterMesh('dusk_moth');
     moth.position.set(-7.2, 0, -9.8);
     this.group.add(moth);
@@ -300,17 +311,14 @@ export class Overworld {
   }
 
   update(dt, t, keys, cameraYaw, onEncounter) {
-    // Sway tall grass
     for (const b of this.tallGrassBlades) {
-      b.mesh.rotation.z = Math.sin(t * 2.3 + b.phase) * 0.1;
+      b.mesh.rotation.z = Math.sin(t * 2.3 + b.phase) * 0.12;
     }
-    // Spin 2v2 Duel Beacon
     if (this.duelPost?.mesh?.userData?.beacon) {
       this.duelPost.mesh.userData.beacon.rotation.y = t * 1.8;
       this.duelPost.mesh.userData.beacon.position.y = 1.6 + Math.sin(t * 3.0) * 0.18;
     }
 
-    // Move Player relative to Camera Yaw
     let ix = 0, iz = 0;
     if (keys['KeyW'] || keys['ArrowUp']) iz -= 1;
     if (keys['KeyS'] || keys['ArrowDown']) iz += 1;
@@ -320,10 +328,8 @@ export class Overworld {
     const moving = ix !== 0 || iz !== 0;
     if (moving) {
       const len = Math.hypot(ix, iz);
-      ix /= len;
-      iz /= len;
-      const sin = Math.sin(cameraYaw);
-      const cos = Math.cos(cameraYaw);
+      ix /= len; iz /= len;
+      const sin = Math.sin(cameraYaw), cos = Math.cos(cameraYaw);
       const wx = ix * cos + iz * sin;
       const wz = -ix * sin + iz * cos;
       const speed = 5.6 * dt;
@@ -332,32 +338,26 @@ export class Overworld {
 
       let blocked = false;
       for (const c of this.colliders) {
-        if (Math.hypot(nx - c.x, nz - c.z) < c.r + 0.45) {
-          blocked = true;
-          break;
-        }
+        if (Math.hypot(nx - c.x, nz - c.z) < c.r + 0.45) { blocked = true; break; }
       }
       if (!blocked) {
         this.player.position.x = nx;
         this.player.position.z = nz;
         this.stepAccum += speed;
       }
-      const targetRot = Math.atan2(wx, wz);
-      this.player.rotation.y = targetRot;
+      this.player.rotation.y = Math.atan2(wx, wz);
       this.player.position.y = Math.abs(Math.sin(t * 11)) * 0.12;
     } else {
       this.player.position.y *= 0.85;
     }
 
-    // Follower smoothly trots behind player
     if (this.follower) {
       const desired = new THREE.Vector3(
-        this.player.position.x - Math.sin(this.player.rotation.y) * 1.45,
+        this.player.position.x - Math.sin(this.player.rotation.y) * 1.48,
         0,
-        this.player.position.z - Math.cos(this.player.rotation.y) * 1.45
+        this.player.position.z - Math.cos(this.player.rotation.y) * 1.48
       );
-      const dist = this.followerPos.distanceTo(desired);
-      if (dist > 0.15) {
+      if (this.followerPos.distanceTo(desired) > 0.15) {
         this.followerPos.lerp(desired, Math.min(1, dt * 6));
         this.follower.lookAt(this.player.position.x, this.follower.position.y, this.player.position.z);
       }
@@ -366,16 +366,12 @@ export class Overworld {
       animateActor(this.follower, t, moving ? 1.5 : 0.7);
     }
 
-    // Roam visible mobs & check collision
     const now = performance.now();
     const canTrigger = now - this.lastEncounterTime > 2600;
 
     for (const mob of this.visibleMobs) {
       if (!mob.mesh.visible) {
-        if (mob.respawnAt && now >= mob.respawnAt) {
-          mob.mesh.visible = true;
-          mob.respawnAt = 0;
-        }
+        if (mob.respawnAt && now >= mob.respawnAt) { mob.mesh.visible = true; mob.respawnAt = 0; }
         continue;
       }
       const mx = mob.homeX + Math.sin(t * 0.7 + mob.phase) * 1.8;
@@ -398,12 +394,9 @@ export class Overworld {
       }
     }
 
-    // Check 2v2 Training Beacon collision
     if (canTrigger && this.duelPost) {
-      const d = Math.hypot(this.player.position.x - this.duelPost.x, this.player.position.z - this.duelPost.z);
-      if (d < 1.65) {
+      if (Math.hypot(this.player.position.x - this.duelPost.x, this.player.position.z - this.duelPost.z) < 1.65) {
         this.lastEncounterTime = now;
-        // Nudge player slightly south so leaving battle doesn't immediately re-trigger
         this.player.position.z = this.duelPost.z + 2.4;
         onEncounter({
           type: 'duel_2v2',
@@ -418,7 +411,6 @@ export class Overworld {
       }
     }
 
-    // Check Tall Grass Dark Encounter!
     if (canTrigger && moving && this.stepAccum > 3.2) {
       const inGrass = this.grassZones.some(
         (z) => Math.abs(this.player.position.x - z.x) <= z.rx && Math.abs(this.player.position.z - z.z) <= z.rz

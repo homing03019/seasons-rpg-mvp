@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { ELEMENTS, SEASONS, STATUSES, getTypeMultiplier } from '../data/elements.js';
 import { SKILLS, findAvailableCombos } from '../data/skills.js';
 import { SPECIES, SEAL_CARDS, createMonsterInstance, applyLevelUp } from '../data/monsters.js';
-import { createMonsterMesh, animateActor } from './modelFactory.js';
+import { createMonsterMesh, createSceneryPlaceholder, animateActor } from './modelFactory.js';
 
-function flatMat(color, opts = {}) {
+function smoothMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
     color,
-    flatShading: true,
+    flatShading: false,
     roughness: opts.roughness ?? 0.78,
     metalness: 0.04,
   });
@@ -45,36 +45,51 @@ export class BattleEngine {
 
   _buildArena() {
     const g = this.group;
-    // Circular Stylized Low-Poly Diorama Battle Platform
+    // Silky Smooth Rounded Diorama Battle Terrace (48 segments, ZERO blocky edges!)
     this.arenaGround = new THREE.Mesh(
-      new THREE.CylinderGeometry(7.2, 6.8, 1.0, 12),
-      flatMat(0x88cf66)
+      new THREE.CylinderGeometry(7.6, 7.2, 1.0, 48),
+      smoothMat(0x88cf66)
     );
     this.arenaGround.position.y = -0.5;
     this.arenaGround.receiveShadow = true;
     g.add(this.arenaGround);
 
     const rim = new THREE.Mesh(
-      new THREE.CylinderGeometry(7.35, 7.0, 0.55, 12),
-      flatMat(0x9a7554)
+      new THREE.CylinderGeometry(7.72, 7.2, 0.58, 48),
+      smoothMat(0x9a7554, { roughness: 0.85 })
     );
-    rim.position.y = -0.85;
+    rim.position.y = -0.88;
     g.add(rim);
 
-    // Decorative corner stones & miniature low-poly trees around arena rim
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      const r = 6.2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + (i % 2) * 0.2, 0), flatMat(0xb8c2cc));
-      rock.position.set(Math.cos(a) * r, 0.2, Math.sin(a) * r);
-      rock.castShadow = true;
+    // Subtle glowing stone battle ring etched on terrace floor
+    const floorRing = new THREE.Mesh(
+      new THREE.TorusGeometry(4.8, 0.06, 12, 48),
+      smoothMat(0xf4f0e2, { roughness: 0.65 })
+    );
+    floorRing.rotation.x = Math.PI / 2;
+    floorRing.position.y = 0.01;
+    g.add(floorRing);
+
+    // Ring the diorama battle stage with high-craft Blender mossy rocks & lush storybook oak trees!
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.45;
+      const r = 6.35;
+      const rock = createSceneryPlaceholder('meadow_rock', 0.95);
+      rock.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      rock.rotation.y = a;
       g.add(rock);
     }
+    for (const [tx, tz, sc] of [[-5.6, -4.8, 0.95], [5.8, -4.2, 1.05], [-6.2, 3.5, 0.88]]) {
+      const tree = createSceneryPlaceholder('oak_tree', sc);
+      tree.position.set(tx, 0, tz);
+      g.add(tree);
+    }
 
-    // Seasonal Ambient Floating Particles (sakura / embers / maple / snow)
+    // Smooth Floating Seasonal Petals / Embers / Snowflakes
     const pMat = new THREE.MeshBasicMaterial({ color: 0xffa6c9, transparent: true, opacity: 0.85 });
-    for (let i = 0; i < 36; i++) {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), pMat);
+    for (let i = 0; i < 40; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), pMat);
+      m.scale.set(1.2, 0.35, 1.0);
       m.position.set((Math.random() - 0.5) * 14, 0.5 + Math.random() * 5.5, (Math.random() - 0.5) * 14);
       g.add(m);
       this.particles.push({ mesh: m, speed: 0.5 + Math.random() * 0.8, drift: Math.random() * 6.28 });

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ELEMENTS, SEASONS, STATUSES } from './data/elements.js';
 import { SKILLS } from './data/skills.js';
 import { SEAL_CARDS, createMonsterInstance, getGradeLabel } from './data/monsters.js';
+import { preloadVfxAssets } from './engine/modelFactory.js';
 import { Overworld } from './engine/world.js';
 import { VFXPlayer } from './engine/vfxPlayer.js';
 import { BattleEngine } from './engine/battleEngine.js';
 
-// === 1. Three.js Renderer & Style A Warm Lighting ===
+// === 1. Three.js Renderer + PMREM Studio Environment + 2048 Soft Shadows ===
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -14,24 +16,31 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbce3fa);
-scene.fog = new THREE.Fog(0xdff0fb, 26, 76);
+scene.fog = new THREE.Fog(0xdff0fb, 28, 78);
+
+// Studio PMREM reflection environment makes glossy eyes, brass hardware & crystals shine like Switch dioramas!
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+preloadVfxAssets();
 
 const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 140);
 
-const hemiLight = new THREE.HemisphereLight(0xf3fbff, 0x7cb85e, 0.92);
+const hemiLight = new THREE.HemisphereLight(0xf6fcff, 0x86c466, 0.88);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff5db, 1.35);
+const sunLight = new THREE.DirectionalLight(0xfff5dc, 1.45);
 sunLight.position.set(14, 24, 14);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.bias = -0.0004;
 sunLight.shadow.camera.near = 2;
 sunLight.shadow.camera.far = 65;
-const d = 20;
+const d = 22;
 sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
