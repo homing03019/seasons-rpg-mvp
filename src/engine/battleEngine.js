@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ELEMENTS, SEASONS, STATUSES, getTypeMultiplier } from '../data/elements.js';
 import { SKILLS, findAvailableCombos } from '../data/skills.js';
 import { SPECIES, SEAL_CARDS, createMonsterInstance, applyLevelUp } from '../data/monsters.js';
-import { createMonsterMesh, createSceneryPlaceholder, animateActor } from './modelFactory.js';
+import { createMonsterMesh, createSceneryPlaceholder, animateActor, flashHit } from './modelFactory.js';
 
 function smoothMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -124,10 +124,8 @@ export class BattleEngine {
       mon.buffs = { atk: 1, def: 1, spAtk: 1, spd: 1 };
       mon.shield = 0;
       mon.mp = Math.max(mon.mp, Math.round(mon.maxMp * 0.6));
-      const sp = SPECIES[mon.speciesId];
-      const mesh = createMonsterMesh(mon.speciesId, { isRareLv1: mon.isRareLv1, modelPath: sp.modelPath });
+      const mesh = createMonsterMesh(mon.speciesId, { isRareLv1: mon.isRareLv1, faceRight: true });
       mesh.position.copy(allyPositions[i]);
-      mesh.lookAt(enemyPositions[0].x, 0, enemyPositions[0].z);
       this.group.add(mesh);
       this.allies.push({ mon, mesh, homePos: allyPositions[i].clone() });
     }
@@ -136,10 +134,8 @@ export class BattleEngine {
     for (let i = 0; i < Math.min(maxSlots, enemiesSpec.length); i++) {
       const spec = enemiesSpec[i];
       const mon = createMonsterInstance(spec.speciesId, spec.level, { isRareLv1: !!spec.isRareLv1 });
-      const sp = SPECIES[mon.speciesId];
-      const mesh = createMonsterMesh(mon.speciesId, { isRareLv1: mon.isRareLv1, modelPath: sp.modelPath });
+      const mesh = createMonsterMesh(mon.speciesId, { isRareLv1: mon.isRareLv1, faceRight: false });
       mesh.position.copy(enemyPositions[i]);
-      mesh.lookAt(allyPositions[0].x, 0, allyPositions[0].z);
       this.group.add(mesh);
       this.enemies.push({ mon, mesh, homePos: enemyPositions[i].clone() });
     }
@@ -341,10 +337,8 @@ export class BattleEngine {
     this.group.remove(oldSlot.mesh);
     newMon.buffs = { atk: 1, def: 1, spAtk: 1, spd: 1 };
     newMon.shield = 0;
-    const sp = SPECIES[newMon.speciesId];
-    const mesh = createMonsterMesh(newMon.speciesId, { isRareLv1: newMon.isRareLv1, modelPath: sp.modelPath });
+    const mesh = createMonsterMesh(newMon.speciesId, { isRareLv1: newMon.isRareLv1, faceRight: true });
     mesh.position.copy(oldSlot.homePos);
-    mesh.lookAt(this.enemies[0]?.homePos.x || 0, 0, this.enemies[0]?.homePos.z || -2);
     this.group.add(mesh);
     this.allies[slotIdx] = { mon: newMon, mesh, homePos: oldSlot.homePos.clone() };
     this.cb.onLog(`替換上場！去吧，${newMon.name}！`);
@@ -575,9 +569,15 @@ export class BattleEngine {
     }
 
     def.hp = Math.max(0, def.hp - dmg);
-    // Hit recoil visual
+    // Hit flash + recoil + floating 3D-projected damage popup!
+    flashHit(defenderSlot.mesh);
     defenderSlot.mesh.position.y = 0.25;
     setTimeout(() => { if (defenderSlot.mesh) defenderSlot.mesh.position.y = 0; }, 140);
+    if (this.cb.onFloatText) {
+      const label = typeMult > 1.05 ? `-${dmg} 絕佳!` : (isCrit ? `-${dmg} 暴擊!` : `-${dmg}`);
+      const color = typeMult > 1.05 ? '#f97316' : (isCrit ? '#ef4444' : '#ffffff');
+      this.cb.onFloatText(defenderSlot.mesh.position, label, color);
+    }
 
     const effTag = typeMult > 1.05 ? '（效果絕佳！）' : (typeMult < 0.95 ? '（效果減弱）' : '');
     const critTag = isCrit ? '💥 暴擊！' : '';
@@ -664,10 +664,10 @@ export class BattleEngine {
     this.cb.onEnd(result);
   }
 
-  update(dt, t) {
+  update(dt, t, camera = null) {
     if (!this.group.visible) return;
     for (const s of [...this.allies, ...this.enemies]) {
-      if (s.mon.hp > 0 && s.mesh.visible) animateActor(s.mesh, t);
+      if (s.mon.hp > 0 && s.mesh.visible) animateActor(s.mesh, t, camera);
     }
     for (const p of this.particles) {
       p.mesh.position.y -= p.speed * dt;

@@ -1,44 +1,44 @@
 import * as THREE from 'three';
-import { getVfxGlbClone } from './modelFactory.js';
+import { loadTextureCached } from './modelFactory.js';
 
-// High-Craft Smooth 3D VFX Engine powered by Blender .glb Kits + Dynamic Spell Point Lighting
+// Studio-Grade HD-2.5D Glowing Spell VFX Engine + Arcane Magic Seal Mandala + UnrealBloomPass HDR Glow!
 
-function glowMat(color, opacity = 0.92, additive = true) {
+function hdrGlowSprite(texPath, scale = 2.6, tint = 0xffffff, intensity = 1.45) {
+  const tex = loadTextureCached(texPath);
+  const c = new THREE.Color(tint).multiplyScalar(intensity);
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    color: c,
+    transparent: true,
+    opacity: 1,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.set(scale, scale, 1);
+  return sp;
+}
+
+function hdrGlowMat(hex, intensity = 1.6, opacity = 0.92) {
   return new THREE.MeshBasicMaterial({
-    color,
+    color: new THREE.Color(hex).multiplyScalar(intensity),
     transparent: true,
     opacity,
     side: THREE.DoubleSide,
-    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-    depthWrite: !additive,
-  });
-}
-
-function smoothMat(color, emissive = 0x000000, emissiveIntensity = 0.5) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    emissive,
-    emissiveIntensity,
-    flatShading: false,
-    roughness: 0.24,
-    transparent: true,
-    opacity: 0.96,
-  });
-}
-
-function setGroupOpacity(obj, opacity) {
-  obj.traverse((c) => {
-    if (c.isMesh && c.material) {
-      c.material.transparent = true;
-      c.material.opacity = Math.max(0, Math.min(1, opacity));
-    }
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 }
 
 export class VFXPlayer {
-  constructor(scene) {
+  constructor(scene, onCameraShake = null) {
     this.scene = scene;
+    this.onCameraShake = onCameraShake;
     this.active = [];
+  }
+
+  shake(amount = 0.25, duration = 0.28) {
+    if (this.onCameraShake) this.onCameraShake(amount, duration);
   }
 
   update(dt) {
@@ -50,8 +50,8 @@ export class VFXPlayer {
       if (fx.elapsed >= fx.duration) {
         this.scene.remove(fx.group);
         fx.group.traverse((obj) => {
-          if (obj.geometry && !obj.userData.shared) obj.geometry.dispose();
-          if (obj.material && !obj.userData.shared) obj.material.dispose();
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) obj.material.dispose();
         });
         this.active.splice(i, 1);
         fx.resolve();
@@ -65,8 +65,8 @@ export class VFXPlayer {
       this.scene.add(group);
       let light = null;
       if (lightColor) {
-        light = new THREE.PointLight(lightColor, 0, 12);
-        if (lightPos) light.position.copy(lightPos).add(new THREE.Vector3(0, 1.4, 0));
+        light = new THREE.PointLight(lightColor, 0, 14);
+        if (lightPos) light.position.copy(lightPos).add(new THREE.Vector3(0, 1.5, 0));
         group.add(light);
       }
       const tick = buildFn(group, light) || (() => {});
@@ -74,293 +74,317 @@ export class VFXPlayer {
     });
   }
 
+  _spawnSparks(group, count, colorHex, radius = 0.09) {
+    const mat = hdrGlowMat(colorHex, 2.0, 0.95);
+    const geo = new THREE.SphereGeometry(radius, 8, 6);
+    const arr = [];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      group.add(m);
+      arr.push({
+        m,
+        a: (i / count) * Math.PI * 2 + Math.random() * 0.4,
+        speed: 1.4 + Math.random() * 2.2,
+        lift: 0.8 + Math.random() * 2.0,
+      });
+    }
+    return arr;
+  }
+
   async playSkill(skillId, fromPos, targetPositions, onImpact = null) {
     const targets = Array.isArray(targetPositions) ? targetPositions : [targetPositions];
     const centerTarget = targets.reduce((acc, p) => acc.add(p.clone()), new THREE.Vector3()).divideScalar(targets.length || 1);
     let impacted = false;
-    const triggerImpact = (p, threshold = 0.52) => {
+    const triggerImpact = (p, threshold = 0.5, shakeAmt = 0.22) => {
       if (!impacted && p >= threshold) {
         impacted = true;
+        this.shake(shakeAmt, 0.26);
         if (onImpact) onImpact();
       }
     };
 
-    // Fire skills using Blender vfx_fire_spiral.glb!
-    if (skillId === 'SK_FI01' || skillId === 'SK_FI02' || skillId === 'SK_FI03') {
-      const fireGlb = await getVfxGlbClone('fire_spiral');
-      return this.spawn(1.05, (g, light) => {
-        const model = fireGlb || new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 16), glowMat(0xff6b00));
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.08, 14, 36), glowMat(0xffae26, 0.9));
-        ring.rotation.x = Math.PI / 2;
-        g.add(model, ring);
-        const sparks = [];
-        for (let i = 0; i < 14; i++) {
-          const sp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), glowMat(0xfde047, 0.95));
-          g.add(sp);
-          sparks.push({ sp, a: (i / 14) * Math.PI * 2, speed: 1.5 + (i % 4) * 0.5 });
-        }
+    // Map each element / skill family to its studio-painted glowing VFX sprite + bespoke animation!
+    const vfxMap = {
+      fire:  { tex: './assets/textures/vfx_fire.png',       col: 0xff7b24, mode: 'arc' },
+      grass: { tex: './assets/textures/vfx_grass.png',      col: 0x4ade80, mode: 'vortex' },
+      thun:  { tex: './assets/textures/vfx_thunder.png',    col: 0xfde047, mode: 'strike' },
+      ice:   { tex: './assets/textures/vfx_ice.png',        col: 0x38bdf8, mode: 'erupt' },
+      wind:  { tex: './assets/textures/vfx_wind_earth.png', col: 0x2dd4bf, mode: 'vortex' },
+      light: { tex: './assets/textures/vfx_light_dark.png', col: 0xfde047, mode: 'strike' },
+    };
+
+    // === 2v2 ACTIVE COMBO SKILLS: Dual Studio VFX Plates + Bloom Shockwave + Cinematic Shake! ===
+    if (skillId.startsWith('CB_')) {
+      const comboSpecs = {
+        CB_GR_FI: ['grass', 'fire',  0xff7b42, 0xff9ec2],
+        CB_FI_TH: ['fire',  'thun',  0xfacc15, 0xff5500],
+        CB_TH_IC: ['thun',  'ice',   0x38bdf8, 0xfde047],
+        CB_IC_GR: ['ice',   'grass', 0x4ade80, 0x7dd3fc],
+        CB_GR_TH: ['grass', 'thun',  0xa3e635, 0xfde047],
+        CB_FI_IC: ['fire',  'ice',   0x7dd3fc, 0xff7b24],
+      };
+      const [kA, kB, colA, colB] = comboSpecs[skillId] || comboSpecs.CB_GR_FI;
+      return this.spawn(1.55, (g, light) => {
+        const spA = hdrGlowSprite(vfxMap[kA].tex, 3.6, 0xffffff, 1.55);
+        const spB = hdrGlowSprite(vfxMap[kB].tex, 3.8, 0xffffff, 1.65);
+        const shock1 = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.10, 12, 42), hdrGlowMat(colA, 2.0));
+        const shock2 = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.08, 12, 42), hdrGlowMat(colB, 2.0));
+        shock1.rotation.x = Math.PI / 2;
+        shock2.rotation.x = Math.PI / 2;
+        const sparks = this._spawnSparks(g, 28, colA, 0.09);
+        g.add(spA, spB, shock1, shock2);
+
         return (p) => {
-          triggerImpact(p, 0.55);
-          if (light) light.intensity = Math.sin(p * Math.PI) * 5.5;
-          if (skillId === 'SK_FI01') {
-            const t = Math.min(1, p / 0.58);
-            model.position.lerpVectors(fromPos, centerTarget, t);
-            model.position.y += 0.75 + Math.sin(t * Math.PI) * 1.45;
-            model.rotation.set(p * 8, p * 12, 0);
-            model.scale.setScalar(p < 0.58 ? 0.9 : 0.9 + (p - 0.58) * 2.2);
-          } else if (skillId === 'SK_FI02') {
-            model.position.set(centerTarget.x, centerTarget.y + 0.55, centerTarget.z);
-            model.scale.setScalar(0.5 + p * 2.4);
-            model.rotation.y = p * 10;
-          } else {
-            const t = Math.min(1, p * 1.5);
-            model.position.lerpVectors(fromPos, centerTarget, t);
-            model.position.y += 0.85;
-            model.scale.set(1.1 + p * 1.3, 1.1 + p * 1.3, 1.6 + p * 1.8);
-            model.rotation.z = p * 14;
-          }
-          ring.position.set(centerTarget.x, centerTarget.y + 0.14, centerTarget.z);
-          ring.scale.setScalar(0.2 + p * 2.4);
-          ring.material.opacity = Math.sin(p * Math.PI);
-          setGroupOpacity(model, p > 0.75 ? (1 - p) / 0.25 : 1.0);
-          sparks.forEach(({ sp, a, speed }) => {
-            const r = 0.25 + p * speed * 1.35;
-            sp.position.set(centerTarget.x + Math.cos(a + p * 4) * r, centerTarget.y + 0.4 + Math.sin(p * Math.PI) * 1.6, centerTarget.z + Math.sin(a + p * 4) * r);
-            sp.material.opacity = Math.sin(p * Math.PI);
+          triggerImpact(p, 0.48, 0.42);
+          if (light) light.intensity = Math.sin(p * Math.PI) * 9.5;
+          const swell = Math.sin(p * Math.PI);
+
+          // Twin VFX swirl together from casters into explosive center!
+          const tMove = Math.min(1, p / 0.48);
+          const cur = new THREE.Vector3().lerpVectors(fromPos, centerTarget, tMove);
+          const swirlR = (1 - tMove) * 1.1;
+          spA.position.set(cur.x + Math.cos(p * 12) * swirlR, cur.y + 1.15 + Math.sin(p * Math.PI) * 0.5, cur.z + Math.sin(p * 12) * swirlR);
+          spB.position.set(cur.x - Math.cos(p * 12) * swirlR, cur.y + 1.25 + Math.sin(p * Math.PI) * 0.5, cur.z - Math.sin(p * 12) * swirlR);
+          spA.scale.setScalar(1.8 + swell * 3.1);
+          spB.scale.setScalar(1.6 + swell * 3.4);
+          spA.material.opacity = p > 0.78 ? (1 - p) / 0.22 : 1;
+          spB.material.opacity = spA.material.opacity;
+
+          shock1.position.set(centerTarget.x, centerTarget.y + 0.15, centerTarget.z);
+          shock2.position.set(centerTarget.x, centerTarget.y + 0.35, centerTarget.z);
+          shock1.scale.setScalar(0.3 + p * 3.2);
+          shock2.scale.setScalar(0.2 + p * 3.8);
+          shock1.material.opacity = swell;
+          shock2.material.opacity = swell * 0.9;
+
+          sparks.forEach(({ m, a, speed, lift }) => {
+            const r = 0.3 + p * speed * 1.8;
+            m.position.set(centerTarget.x + Math.cos(a + p * 6) * r, centerTarget.y + 0.4 + Math.sin(p * Math.PI) * lift, centerTarget.z + Math.sin(a + p * 6) * r);
           });
         };
-      }, 0xff6b00, centerTarget);
+      }, colA, centerTarget);
     }
 
-    // Grass skills using Blender vfx_leaf_blossom.glb!
-    if (skillId === 'SK_GR01' || skillId === 'SK_GR02' || skillId === 'SK_GR03') {
-      const leafGlb = await getVfxGlbClone('leaf_blossom');
-      return this.spawn(1.05, (g, light) => {
-        const model = leafGlb || new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.1, 14, 32), glowMat(0x4ade80));
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 14, 36), glowMat(skillId === 'SK_GR02' ? 0xf9a8d4 : 0x4ade80, 0.88));
-        ring.rotation.x = Math.PI / 2;
-        g.add(model, ring);
+    // === Seasonal Field Rewrite Ritual ===
+    if (skillId.startsWith('SK_SE_')) {
+      const col = skillId === 'SK_SE_SP' ? 0xff9ec2 : skillId === 'SK_SE_SU' ? 0xff8c24 : skillId === 'SK_SE_AU' ? 0xe85d35 : 0x7dd3fc;
+      return this.spawn(1.25, (g, light) => {
+        const ring1 = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.11, 14, 48), hdrGlowMat(col, 2.2));
+        const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.08, 14, 48), hdrGlowMat(0xffffff, 1.8));
+        ring1.rotation.x = Math.PI / 2;
+        ring2.rotation.x = Math.PI / 2;
+        const sparks = this._spawnSparks(g, 24, col, 0.09);
+        g.add(ring1, ring2);
         return (p) => {
-          triggerImpact(p, 0.5);
-          if (light) light.intensity = Math.sin(p * Math.PI) * 4.2;
-          if (skillId === 'SK_GR01') {
-            model.position.lerpVectors(fromPos, centerTarget, Math.min(1, p * 1.6));
-            model.position.y += 0.72;
-            model.rotation.y = p * 15;
-            model.scale.setScalar(0.85 + Math.sin(p * Math.PI) * 0.55);
-          } else if (skillId === 'SK_GR02') {
-            model.position.set(centerTarget.x, centerTarget.y + 0.25 + p * 1.4, centerTarget.z);
-            model.rotation.y = p * 8;
-            model.scale.setScalar(0.7 + Math.sin(p * Math.PI) * 0.6);
-          } else {
-            model.position.set(centerTarget.x, centerTarget.y + 0.35 + p * 1.1, centerTarget.z);
-            model.rotation.y = p * 14;
-            model.scale.setScalar(0.8 + Math.sin(p * Math.PI) * 1.9);
-          }
-          ring.position.set(centerTarget.x, centerTarget.y + 0.12 + p * 0.9, centerTarget.z);
-          ring.scale.setScalar(0.4 + p * 1.8);
-          ring.material.opacity = Math.sin(p * Math.PI);
-          setGroupOpacity(model, p > 0.76 ? (1 - p) / 0.24 : 1);
+          triggerImpact(p, 0.48, 0.2);
+          if (light) light.intensity = Math.sin(p * Math.PI) * 6.5;
+          ring1.position.y = 0.2 + p * 4.2;
+          ring2.position.y = 0.6 + p * 3.2;
+          ring1.scale.setScalar(0.8 + p * 0.7);
+          ring2.scale.setScalar(0.6 + p * 0.9);
+          ring1.material.opacity = Math.sin(p * Math.PI);
+          ring2.material.opacity = Math.sin(p * Math.PI);
+          sparks.forEach(({ m, a, speed, lift }) => {
+            m.position.set(Math.cos(a + p * 4) * (2.5 + speed * 0.7), 0.3 + p * lift * 2.2, Math.sin(a + p * 4) * (2.5 + speed * 0.7));
+          });
         };
-      }, 0x4ade80, centerTarget);
+      }, col, new THREE.Vector3(0, 1, 0));
     }
 
-    // Thunder skills using Blender vfx_lightning_arc.glb!
-    if (skillId === 'SK_TH01' || skillId === 'SK_TH02' || skillId === 'SK_TH03') {
-      const boltGlb = await getVfxGlbClone('lightning_arc');
-      return this.spawn(0.95, (g, light) => {
-        const model = boltGlb || new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.1, 3.8, 12), glowMat(0xfde047));
-        model.position.copy(centerTarget);
-        g.add(model);
-        return (p) => {
-          triggerImpact(p, 0.38);
-          if (light) light.intensity = (p < 0.7 ? (Math.floor(p * 24) % 2 ? 7.0 : 2.5) : 0);
-          model.scale.setScalar(skillId === 'SK_TH02' ? 1.35 : 0.95);
-          model.rotation.y = p * 6;
-          model.visible = p < 0.78 && (Math.floor(p * 26) % 3 !== 0);
-          setGroupOpacity(model, p > 0.65 ? (1 - p) / 0.35 : 1);
-        };
-      }, 0xfde047, centerTarget);
-    }
+    // === Single / AoE Elemental Skills using Studio-Painted VFX Sprites! ===
+    let fam = 'light';
+    if (skillId.startsWith('SK_FI')) fam = 'fire';
+    else if (skillId.startsWith('SK_GR')) fam = 'grass';
+    else if (skillId.startsWith('SK_TH')) fam = 'thun';
+    else if (skillId.startsWith('SK_IC') || skillId.startsWith('SK_WA')) fam = 'ice';
+    else if (skillId.startsWith('SK_WI') || skillId.startsWith('SK_EA')) fam = 'wind';
+    else if (skillId === 'SK_ATK') fam = 'fire';
 
-    // Ice skills using Blender vfx_ice_crystal.glb!
-    if (skillId === 'SK_IC01' || skillId === 'SK_IC02' || skillId === 'SK_IC03') {
-      const iceGlb = await getVfxGlbClone('ice_crystal');
-      return this.spawn(1.1, (g, light) => {
-        const model = iceGlb || new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.5, 16), smoothMat(0x7dd3fc, 0x38bdf8, 0.6));
-        model.position.copy(centerTarget);
-        g.add(model);
-        return (p) => {
-          triggerImpact(p, 0.42);
-          if (light) light.intensity = Math.sin(p * Math.PI) * 4.5;
-          const rise = Math.sin(Math.min(1, p * 1.25) * Math.PI);
-          const sc = skillId === 'SK_IC03' ? 1.55 : 1.05;
-          model.scale.set(sc, Math.max(0.05, rise * sc), sc);
-          model.rotation.y = p * (skillId === 'SK_IC02' ? 6 : 2);
-          setGroupOpacity(model, p > 0.72 ? (1 - p) / 0.28 : 0.95);
-        };
-      }, 0x38bdf8, centerTarget);
-    }
+    const cfg = vfxMap[fam];
+    const isAoE = targets.length > 1 || ['SK_GR03', 'SK_FI02', 'SK_TH02', 'SK_IC03', 'SK_EA02'].includes(skillId);
+    const tint = skillId === 'SK_ATK' ? 0xfef9c3 : (skillId.startsWith('SK_GR02') ? 0xffb8d4 : 0xffffff);
 
-    // === 2v2 ACTIVE COMBO SKILLS: Dual Blender VFX .glb Choreography! ===
-    if (skillId.startsWith('CB_')) {
-      const pairMap = {
-        CB_GR_FI: ['leaf_blossom', 'fire_spiral', 0xff7b42],
-        CB_FI_TH: ['fire_spiral', 'lightning_arc', 0xfacc15],
-        CB_TH_IC: ['lightning_arc', 'ice_crystal', 0x38bdf8],
-        CB_IC_GR: ['ice_crystal', 'leaf_blossom', 0x4ade80],
-        CB_GR_TH: ['leaf_blossom', 'lightning_arc', 0xa3e635],
-        CB_FI_IC: ['fire_spiral', 'ice_crystal', 0x7dd3fc],
-      };
-      const [vfxA, vfxB, lCol] = pairMap[skillId] || pairMap.CB_GR_FI;
-      const [mA, mB] = await Promise.all([getVfxGlbClone(vfxA), getVfxGlbClone(vfxB)]);
-      return this.spawn(1.5, (g, light) => {
-        const aObj = mA || new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 14), glowMat(lCol));
-        const bObj = mB || new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 14, 36), glowMat(0xffffff));
-        const shockRing = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.10, 14, 40), glowMat(lCol, 0.92));
-        shockRing.rotation.x = Math.PI / 2;
-        g.add(aObj, bObj, shockRing);
-        return (p) => {
-          triggerImpact(p, 0.5);
-          if (light) light.intensity = Math.sin(p * Math.PI) * 8.0;
-          aObj.position.set(centerTarget.x, centerTarget.y + 0.4 + p * 0.9, centerTarget.z);
-          aObj.rotation.y = p * 12;
-          aObj.scale.setScalar(0.6 + Math.sin(p * Math.PI) * 1.9);
-          bObj.position.set(centerTarget.x, centerTarget.y + 0.25 + p * 0.5, centerTarget.z);
-          bObj.rotation.y = -p * 10;
-          bObj.scale.setScalar(0.5 + Math.sin(p * Math.PI) * 1.75);
-          shockRing.position.set(centerTarget.x, centerTarget.y + 0.15, centerTarget.z);
-          shockRing.scale.setScalar(0.3 + p * 2.9);
-          shockRing.material.opacity = Math.sin(p * Math.PI);
-          const fade = p > 0.78 ? (1 - p) / 0.22 : 1;
-          setGroupOpacity(aObj, fade);
-          setGroupOpacity(bObj, fade);
-        };
-      }, lCol, centerTarget);
-    }
-
-    // === Seasonal Field Rewrite & Remaining Smooth High-Segment VFX ===
-    const colMap = {
-      SK_ATK: 0xfef08a,
-      SK_SE_SP: 0xff9ec2, SK_SE_SU: 0xff8c24, SK_SE_AU: 0xe85d35, SK_SE_WI: 0xbae6fd,
-      SK_WA01: 0x38bdf8, SK_WA02: 0x0ea5e9, SK_WI01: 0x2dd4bf, SK_WI02: 0x5eead4,
-      SK_EA01: 0xd97706, SK_EA02: 0xb45309, SK_LI01: 0xfde047, SK_LI02: 0xfef08a,
-      SK_DK01: 0x8b5cf6, SK_DK02: 0xa855f7,
-    };
-    const col = colMap[skillId] || 0x38bdf8;
-    const isSeason = skillId.startsWith('SK_SE_');
-    return this.spawn(isSeason ? 1.25 : 0.85, (g, light) => {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(isSeason ? 0.6 : 0.36, 22, 16), smoothMat(col, col, 0.85));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(isSeason ? 3.0 : 0.85, 0.08, 14, 40), glowMat(col, 0.9));
+    return this.spawn(skillId === 'SK_ATK' ? 0.68 : 1.0, (g, light) => {
+      const sprite = hdrGlowSprite(cfg.tex, isAoE ? 3.6 : 2.5, tint, skillId === 'SK_ATK' ? 1.8 : 1.45);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(isAoE ? 1.4 : 0.9, 0.08, 12, 36), hdrGlowMat(cfg.col, 1.9));
       ring.rotation.x = Math.PI / 2;
-      g.add(orb, ring);
+      const sparks = this._spawnSparks(g, isAoE ? 20 : 12, cfg.col, 0.075);
+      g.add(sprite, ring);
+
       return (p) => {
-        triggerImpact(p, 0.5);
-        if (light) light.intensity = Math.sin(p * Math.PI) * 5.0;
-        if (isSeason) {
-          orb.visible = false;
-          ring.position.set(0, 0.2 + p * 3.8, 0);
-          ring.scale.setScalar(0.8 + p * 0.6);
-          ring.material.opacity = Math.sin(p * Math.PI);
+        triggerImpact(p, 0.5, isAoE ? 0.3 : 0.18);
+        if (light) light.intensity = Math.sin(p * Math.PI) * (isAoE ? 6.5 : 4.8);
+        const swell = Math.sin(p * Math.PI);
+
+        if (cfg.mode === 'arc' || skillId === 'SK_ATK') {
+          const t = Math.min(1, p / 0.55);
+          sprite.position.lerpVectors(fromPos, centerTarget, t);
+          sprite.position.y += 0.95 + Math.sin(t * Math.PI) * (skillId === 'SK_ATK' ? 0.45 : 1.35);
+          const sc = (isAoE ? 2.4 : 1.7) + (p >= 0.55 ? (p - 0.55) * 3.8 : 0);
+          sprite.scale.set(sc, sc, 1);
+        } else if (cfg.mode === 'strike') {
+          sprite.position.set(centerTarget.x, centerTarget.y + 1.55 + (1 - Math.min(1, p * 2.4)) * 2.2, centerTarget.z);
+          const sc = (isAoE ? 3.4 : 2.6) * (0.7 + swell * 0.5);
+          sprite.scale.set(sc, sc, 1);
+        } else if (cfg.mode === 'erupt') {
+          sprite.position.set(centerTarget.x, centerTarget.y + 0.95 * Math.min(1, p * 2.0), centerTarget.z);
+          const sc = (isAoE ? 3.6 : 2.6) * (0.4 + swell * 0.85);
+          sprite.scale.set(sc, sc, 1);
         } else {
-          const t = Math.min(1, p / 0.56);
-          orb.position.lerpVectors(fromPos, centerTarget, t);
-          orb.position.y += 0.68 + Math.sin(t * Math.PI) * 0.6;
-          orb.scale.setScalar(p < 0.56 ? 0.9 : 0.9 + (p - 0.56) * 1.9);
-          orb.material.opacity = p > 0.7 ? (1 - p) / 0.3 : 0.95;
-          ring.position.set(centerTarget.x, centerTarget.y + 0.18, centerTarget.z);
-          ring.scale.setScalar(0.2 + p * 2.1);
-          ring.material.opacity = Math.sin(p * Math.PI);
+          sprite.position.set(centerTarget.x, centerTarget.y + 1.15 + p * 0.4, centerTarget.z);
+          const sc = (isAoE ? 3.8 : 2.6) * (0.5 + swell * 0.85);
+          sprite.scale.set(sc, sc, 1);
         }
+
+        sprite.material.opacity = p > 0.75 ? (1 - p) / 0.25 : 1;
+        ring.position.set(centerTarget.x, centerTarget.y + 0.14, centerTarget.z);
+        ring.scale.setScalar(0.25 + p * (isAoE ? 2.6 : 1.8));
+        ring.material.opacity = swell;
+
+        sparks.forEach(({ m, a, speed, lift }) => {
+          const r = 0.2 + p * speed * 1.3;
+          m.position.set(centerTarget.x + Math.cos(a + p * 5) * r, centerTarget.y + 0.35 + swell * lift, centerTarget.z + Math.sin(a + p * 5) * r);
+        });
       };
-    }, col, centerTarget);
+    }, cfg.col, centerTarget);
   }
 
-  // === 4-Phase CrossGate Magic Seal Circle powered by Blender vfx_seal_card.glb + vfx_seal_circle.glb! ===
+  // === 4-Phase CrossGate Magic Seal Ritual powered by 1024x1024 Arcane Mandala + Ornate Golden Seal Card! ===
   async playSealRitual(fromPos, targetMesh, cardColorHex, success, shakes = 3) {
     const tPos = targetMesh.position.clone();
     const origScale = targetMesh.scale.clone();
-    const [cardGlb, circleGlb] = await Promise.all([
-      getVfxGlbClone('seal_card'),
-      getVfxGlbClone('seal_circle'),
-    ]);
 
-    return this.spawn(3.15, (g, light) => {
-      const cardObj = cardGlb || new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.06), smoothMat(0xfde047, 0xf59e0b, 0.5));
-      // Tint central crystal gem to card tier / element color!
-      cardObj.traverse((c) => {
-        if (c.isMesh && (c.name.includes('CenterGem') || c.name.includes('Stud'))) {
-          c.material.color.setHex(cardColorHex);
-          if (c.material.emissive) c.material.emissive.setHex(cardColorHex);
-        }
+    return this.spawn(3.2, (g, light) => {
+      // 1. Razor-Sharp 1024x1024 Glowing Arcane Seal Mandala (dual counter-rotating layers on ground!)
+      const mandalaTex = loadTextureCached('./assets/textures/magic_seal_mandala.png');
+      const mOuter = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 3.4),
+        new THREE.MeshBasicMaterial({
+          map: mandalaTex,
+          color: new THREE.Color(1.5, 1.5, 1.5), // HDR Bloom!
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      mOuter.rotation.x = -Math.PI / 2;
+      mOuter.position.set(tPos.x, tPos.y + 0.04, tPos.z);
+      mOuter.scale.setScalar(0.01);
+
+      const mInner = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.3, 2.3),
+        new THREE.MeshBasicMaterial({
+          map: mandalaTex,
+          color: new THREE.Color(cardColorHex).multiplyScalar(1.6),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      mInner.rotation.x = -Math.PI / 2;
+      mInner.position.set(tPos.x, tPos.y + 0.06, tPos.z);
+      mInner.scale.setScalar(0.01);
+
+      // 2. Translucent Rising Cyan-Gold Seal Light Cylinder
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.35, 2.8, 32, 1, true),
+        hdrGlowMat(0x38bdf8, 1.1, 0.25)
+      );
+      pillar.position.set(tPos.x, tPos.y + 1.4, tPos.z);
+      pillar.scale.set(0.01, 0.01, 0.01);
+
+      // 3. Ornate Golden Seal Card (512x720 high-res front/back card!)
+      const cardTex = loadTextureCached('./assets/textures/seal_card.png');
+      const cardMat = new THREE.MeshBasicMaterial({
+        map: cardTex,
+        color: new THREE.Color(1.25, 1.25, 1.25),
+        transparent: true,
+        side: THREE.DoubleSide,
       });
-      g.add(cardObj);
+      const cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.05), cardMat);
+      g.add(mOuter, mInner, pillar, cardMesh);
 
-      const circleObj = circleGlb || new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.05, 14, 36), glowMat(0x38bdf8));
-      circleObj.position.set(tPos.x, tPos.y + 0.03, tPos.z);
-      circleObj.scale.setScalar(0.01);
-      g.add(circleObj);
-
-      const burstOrbs = [];
-      for (let i = 0; i < 16; i++) {
-        const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), glowMat(success ? 0xfde047 : 0x38bdf8, 0.95));
-        b.visible = false;
-        g.add(b);
-        burstOrbs.push({ b, dir: new THREE.Vector3((Math.random()-0.5)*3.4, 0.5 + Math.random()*2.3, (Math.random()-0.5)*3.4) });
-      }
+      // 4. Spiral Energy Ribbons + Finale Starburst Sparks
+      const ribbons = this._spawnSparks(g, 24, 0x7dd3fc, 0.075);
+      const bursts = this._spawnSparks(g, 20, success ? 0xfde047 : 0x38bdf8, 0.095);
+      bursts.forEach(({ m }) => { m.visible = false; });
 
       return (p) => {
-        if (light) light.intensity = Math.sin(p * Math.PI) * 6.0;
-        // Phase 1 (0 -> 0.18): Ornate Seal Card arcs above target
+        if (light) light.intensity = Math.sin(p * Math.PI) * 7.5;
+
+        // Phase 1 (0 -> 0.18): Ornate Seal Card arcs from hero to hover above target
         if (p < 0.18) {
           const t = p / 0.18;
-          cardObj.position.lerpVectors(
-            new THREE.Vector3(fromPos.x, fromPos.y + 1.0, fromPos.z),
-            new THREE.Vector3(tPos.x, tPos.y + 2.35, tPos.z),
+          cardMesh.position.lerpVectors(
+            new THREE.Vector3(fromPos.x, fromPos.y + 1.1, fromPos.z),
+            new THREE.Vector3(tPos.x, tPos.y + 2.55, tPos.z),
             t
           );
-          cardObj.position.y += Math.sin(t * Math.PI) * 1.15;
-          cardObj.rotation.y = t * Math.PI * 3;
+          cardMesh.position.y += Math.sin(t * Math.PI) * 1.1;
+          cardMesh.rotation.y = t * Math.PI * 4;
+          ribbons.forEach(({ m }) => { m.visible = false; });
         }
-        // Phase 2 (0.18 -> 0.36): Magic Seal Circle & Rising Helical Ribbons bloom open!
+        // Phase 2 (0.18 -> 0.36): Arcane Mandala unfurls & rising magic pillar lights up!
         else if (p < 0.36) {
           const t = (p - 0.18) / 0.18;
-          cardObj.position.set(tPos.x, tPos.y + 2.35, tPos.z);
-          cardObj.rotation.y += 0.1;
-          circleObj.scale.setScalar(0.04 + t * 1.1);
-          circleObj.rotation.y = t * 3.8;
+          cardMesh.position.set(tPos.x, tPos.y + 2.55, tPos.z);
+          cardMesh.rotation.y += 0.12;
+          mOuter.scale.setScalar(0.05 + t * 1.05);
+          mInner.scale.setScalar(0.05 + t * 1.05);
+          mOuter.rotation.z = t * 2.2;
+          mInner.rotation.z = -t * 3.4;
+          pillar.scale.set(0.05 + t * 0.95, 0.05 + t * 0.95, 0.05 + t * 0.95);
+          ribbons.forEach(({ m, a }, idx) => {
+            m.visible = true;
+            const h = ((t + (idx % 6) / 6) % 1) * 2.3;
+            const r = 1.2 * (1 - h / 2.8);
+            m.position.set(tPos.x + Math.cos(a + t * 8) * r, tPos.y + 0.1 + h, tPos.z + Math.sin(a + t * 8) * r);
+          });
         }
-        // Phase 3 (0.36 -> 0.78): Dramatic 1~3 Shakes + Energy Absorption
+        // Phase 3 (0.36 -> 0.78): Dramatic 1~3 Shakes + Creature pulsing into light!
         else if (p < 0.78) {
           const t = (p - 0.36) / 0.42;
-          circleObj.rotation.y += 0.06;
+          mOuter.rotation.z += 0.025;
+          mInner.rotation.z -= 0.04;
           const wave = Math.sin(t * shakes * Math.PI * 2);
-          cardObj.position.set(tPos.x + wave * 0.15, tPos.y + 2.35, tPos.z);
-          cardObj.rotation.z = wave * 0.26;
-          cardObj.rotation.y += 0.08;
-          const pulse = 0.74 + Math.abs(wave) * 0.14;
+          cardMesh.position.set(tPos.x + wave * 0.16, tPos.y + 2.55, tPos.z);
+          cardMesh.rotation.z = wave * 0.24;
+          cardMesh.rotation.y += 0.07;
+          const pulse = 0.76 + Math.abs(wave) * 0.14;
           targetMesh.scale.set(origScale.x * pulse, origScale.y * pulse, origScale.z * pulse);
+          ribbons.forEach(({ m, a }, idx) => {
+            const h = ((t * 2.5 + (idx % 6) / 6) % 1) * 2.4;
+            const r = 1.15 * (1 - h / 2.7);
+            m.position.set(tPos.x + Math.cos(a + t * 14) * r, tPos.y + 0.1 + h, tPos.z + Math.sin(a + t * 14) * r);
+          });
         }
-        // Phase 4 (0.78 -> 1.00): Success golden absorption OR Fail cyan burst
+        // Phase 4 (0.78 -> 1.00): Success golden absorption OR Fail cyan shatter
         else {
           const t = (p - 0.78) / 0.22;
-          setGroupOpacity(circleObj, 1 - t);
+          ribbons.forEach(({ m }) => { m.visible = false; });
+          mOuter.material.opacity = 1 - t;
+          mInner.material.opacity = 1 - t;
+          pillar.material.opacity = 0.25 * (1 - t);
           if (success) {
-            targetMesh.scale.setScalar(Math.max(0.001, 1 - t * 1.45));
-            cardObj.position.lerpVectors(
-              new THREE.Vector3(tPos.x, tPos.y + 2.35, tPos.z),
-              new THREE.Vector3(fromPos.x, fromPos.y + 1.2, fromPos.z),
+            if (t < 0.1) this.shake(0.28, 0.25);
+            targetMesh.scale.setScalar(Math.max(0.001, 1 - t * 1.5));
+            cardMesh.position.lerpVectors(
+              new THREE.Vector3(tPos.x, tPos.y + 2.55, tPos.z),
+              new THREE.Vector3(fromPos.x, fromPos.y + 1.3, fromPos.z),
               t
             );
-            cardObj.scale.setScalar(1.25 - t * 0.55);
+            cardMesh.scale.setScalar(1.25 - t * 0.5);
           } else {
+            if (t < 0.1) this.shake(0.22, 0.2);
             targetMesh.scale.copy(origScale);
-            cardObj.visible = false;
+            cardMesh.visible = false;
           }
-          burstOrbs.forEach(({ b, dir }) => {
-            b.visible = true;
-            b.position.set(tPos.x + dir.x * t, tPos.y + 0.8 + dir.y * t, tPos.z + dir.z * t);
-            b.material.opacity = 1 - t;
+          bursts.forEach(({ m, a, speed, lift }) => {
+            m.visible = true;
+            const r = 0.2 + t * speed * 1.4;
+            m.position.set(tPos.x + Math.cos(a) * r, tPos.y + 0.8 + t * lift, tPos.z + Math.sin(a) * r);
           });
         }
       };
