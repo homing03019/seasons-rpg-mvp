@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ELEMENTS, SEASONS, STATUSES, getTypeMultiplier } from '../data/elements.js';
 import { SKILLS, findAvailableCombos } from '../data/skills.js';
 import { SPECIES, SEAL_CARDS, createMonsterInstance, applyLevelUp } from '../data/monsters.js';
-import { createMonsterMesh, createSceneryPlaceholder, animateActor, triggerActorAction } from './modelFactory.js';
+import { createMonsterMesh, createSceneryModel, animateActor, triggerActorAction } from './modelFactory.js';
 
 function smoothMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
@@ -70,19 +70,30 @@ export class BattleEngine {
     floorRing.position.y = 0.01;
     g.add(floorRing);
 
-    // Ring the diorama battle stage with high-craft Blender mossy rocks & lush storybook oak trees!
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.45;
-      const r = 6.35;
-      const rock = createSceneryPlaceholder('meadow_rock', 0.95);
-      rock.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-      rock.rotation.y = a;
-      g.add(rock);
-    }
-    for (const [tx, tz, sc] of [[-5.6, -4.8, 0.95], [5.8, -4.2, 1.05], [-6.2, 3.5, 0.88]]) {
-      const tree = createSceneryPlaceholder('oak_tree', sc);
-      tree.position.set(tx, 0, tz);
-      g.add(tree);
+    // Ring the diorama battle stage with detailed CC0 Four-Season trees, mossy rocks, bushes, flowers & fences!
+    const arenaProps = [
+      ['tree1',       -5.8, -5.0, 4.4, 0.5],
+      ['birch',        5.9, -4.6, 4.6, 1.8],
+      ['tree_autumn', -6.6,  2.8, 4.1, 2.4],
+      ['pine_snow',    6.4,  2.6, 4.5, 0.9],
+      ['rock1',       -4.8, -5.4, 1.05, 0.4],
+      ['rock3',        4.6, -5.6, 1.15, 2.0],
+      ['rock1',       -6.1, -0.8, 0.95, 1.2],
+      ['rock3',        6.2, -1.2, 0.92, 2.9],
+      ['bush_berry',  -3.6, -6.1, 1.05, 0.6],
+      ['bush',         3.5, -6.2, 1.12, 1.7],
+      ['flowers',     -4.4,  4.2, 0.45, 0.3],
+      ['flowers',      4.5,  3.8, 0.48, 1.4],
+      ['grass',       -5.2, -2.8, 0.68, 0.8],
+      ['grass2',       5.4, -3.0, 0.65, 2.2],
+      ['fence',       -1.6, -6.5, 0.95, 0.12],
+      ['fence',        1.6, -6.5, 0.95, -0.12],
+    ];
+    for (const [key, px, pz, h, rot] of arenaProps) {
+      const obj = createSceneryModel(key, h);
+      obj.position.set(px, 0, pz);
+      obj.rotation.y = rot;
+      g.add(obj);
     }
 
     // Smooth Floating Seasonal Petals / Embers / Snowflakes
@@ -339,8 +350,10 @@ export class BattleEngine {
     this.group.remove(oldSlot.mesh);
     newMon.buffs = { atk: 1, def: 1, spAtk: 1, spd: 1 };
     newMon.shield = 0;
-    const mesh = createMonsterMesh(newMon.speciesId, { isRareLv1: newMon.isRareLv1, faceRight: true });
+    const mesh = createMonsterMesh(newMon.speciesId, { isRareLv1: newMon.isRareLv1 });
     mesh.position.copy(oldSlot.homePos);
+    const foe = this.enemies.find((e) => e.mon.hp > 0) || this.enemies[0];
+    if (foe) mesh.lookAt(foe.homePos.x, 0, foe.homePos.z);
     this.group.add(mesh);
     this.allies[slotIdx] = { mon: newMon, mesh, homePos: oldSlot.homePos.clone() };
     this.cb.onLog(`替換上場！去吧，${newMon.name}！`);
@@ -595,7 +608,7 @@ export class BattleEngine {
       def.buffs[sk.debuff.stat] = Math.max(0.55, (def.buffs[sk.debuff.stat] || 1) * sk.debuff.mult);
     }
     if (def.hp <= 0) {
-      defenderSlot.mesh.visible = false;
+      triggerActorAction(defenderSlot.mesh, 'faint');
       this.cb.onLog(`${def.name} 倒下了！`);
     }
   }
@@ -616,7 +629,7 @@ export class BattleEngine {
         const burnDmg = Math.max(2, Math.round(m.maxHp * 0.08 * (se?.burnBonus || 1)));
         m.hp = Math.max(0, m.hp - burnDmg);
         this.cb.onLog(`${m.name} 受到灼傷 ${burnDmg} 點傷害！`);
-        if (m.hp <= 0) slot.mesh.visible = false;
+        if (m.hp <= 0) triggerActorAction(slot.mesh, 'faint');
       }
     }
     this.seasonTurns = Math.max(1, this.seasonTurns - 1);
@@ -670,7 +683,7 @@ export class BattleEngine {
   update(dt, t, camera = null) {
     if (!this.group.visible) return;
     for (const s of [...this.allies, ...this.enemies]) {
-      if (s.mon.hp > 0 && s.mesh.visible) animateActor(s.mesh, t, dt, camera, false);
+      if (s.mesh.visible) animateActor(s.mesh, t, dt, camera, false);
     }
     for (const p of this.particles) {
       p.mesh.position.y -= p.speed * dt;

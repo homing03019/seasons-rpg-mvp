@@ -8,7 +8,7 @@ export const SPECIES = {
     base: { hp: 62, mp: 100, atk: 52, def: 56, spAtk: 60, spDef: 64, spd: 58 },
     skills: ['SK_ATK', 'SK_GR01', 'SK_GR02', 'SK_GR03', 'SK_SE_SP'],
     evolutions: ['花冠靈兔', '繁春森神兔'],
-    modelPath: './assets/models/sprout_rabbit.glb',
+    modelPath: './assets/cc0/anim_alpaca.glb',
     desc: '嫩葉雙耳與粉色花苞尾的春之小兔，擅長治癒與草系連攜。',
   },
   flame_fox: {
@@ -17,7 +17,7 @@ export const SPECIES = {
     base: { hp: 56, mp: 100, atk: 54, def: 46, spAtk: 74, spDef: 52, spd: 70 },
     skills: ['SK_ATK', 'SK_FI01', 'SK_FI02', 'SK_FI03', 'SK_SE_SU'],
     evolutions: ['烈陽熾狐', '炎陽九尾靈狐'],
-    modelPath: './assets/models/flame_fox.glb',
+    modelPath: './assets/cc0/anim_fox.glb',
     desc: '尾巴像菱面火炬般躍動的夏之小狐，特攻與爆發力出眾。',
   },
   thunder_squirrel: {
@@ -26,7 +26,7 @@ export const SPECIES = {
     base: { hp: 54, mp: 100, atk: 56, def: 48, spAtk: 68, spDef: 50, spd: 78 },
     skills: ['SK_ATK', 'SK_TH01', 'SK_TH02', 'SK_TH03', 'SK_SE_AU'],
     evolutions: ['楓電飛鼠', '疾雷蒼穹鼯'],
-    modelPath: './assets/models/thunder_squirrel.glb',
+    modelPath: './assets/cc0/anim_shiba.glb',
     desc: '臉頰躍動金電的秋之栗鼠，擁有極致先手與麻痺控場能力。',
   },
   frost_penguin: {
@@ -35,7 +35,7 @@ export const SPECIES = {
     base: { hp: 70, mp: 100, atk: 50, def: 72, spAtk: 62, spDef: 68, spd: 44 },
     skills: ['SK_ATK', 'SK_IC01', 'SK_IC02', 'SK_IC03', 'SK_SE_WI'],
     evolutions: ['冰鎧企鵝', '極地冰帝企鵝'],
-    modelPath: './assets/models/frost_penguin.glb',
+    modelPath: './assets/cc0/anim_dragon.glb',
     desc: '頭頂冰晶小王冠的冬之企鵝，兼具高防禦壁壘與全體冰爆。',
   },
 
@@ -45,7 +45,7 @@ export const SPECIES = {
     elems: ['grass', 'light'], catchRate: 0.5,
     base: { hp: 64, mp: 100, atk: 50, def: 54, spAtk: 68, spDef: 68, spd: 64 },
     skills: ['SK_ATK', 'SK_GR01', 'SK_LI01', 'SK_SE_SP'],
-    modelPath: './assets/models/deer_spring.glb',
+    modelPath: './assets/cc0/anim_stag.glb',
     desc: '鹿角綻放粉櫻的春之靈鹿，野外偶見 Lv.1 高潛力初生個體。',
   },
   deer_summer: {
@@ -53,7 +53,7 @@ export const SPECIES = {
     elems: ['fire', 'light'], catchRate: 0.48,
     base: { hp: 60, mp: 100, atk: 56, def: 52, spAtk: 74, spDef: 58, spd: 68 },
     skills: ['SK_ATK', 'SK_FI01', 'SK_LI01', 'SK_SE_SU'],
-    modelPath: './assets/models/deer_summer.glb',
+    modelPath: './assets/cc0/anim_stag.glb',
     desc: '雙角燃燒金焰的夏之靈鹿，能召喚炎夏強化全場火焰。',
   },
   deer_autumn: {
@@ -61,7 +61,7 @@ export const SPECIES = {
     elems: ['wind', 'thunder'], catchRate: 0.48,
     base: { hp: 58, mp: 100, atk: 54, def: 50, spAtk: 70, spDef: 60, spd: 76 },
     skills: ['SK_ATK', 'SK_WI01', 'SK_TH01', 'SK_SE_AU'],
-    modelPath: './assets/models/deer_autumn.glb',
+    modelPath: './assets/cc0/anim_deer.glb',
     desc: '綴滿紅楓的秋之靈鹿，身手敏捷並能呼喚秋嵐。',
   },
   deer_winter: {
@@ -69,7 +69,7 @@ export const SPECIES = {
     elems: ['ice', 'light'], catchRate: 0.48,
     base: { hp: 68, mp: 100, atk: 48, def: 66, spAtk: 68, spDef: 70, spd: 58 },
     skills: ['SK_ATK', 'SK_IC01', 'SK_LI02', 'SK_SE_WI'],
-    modelPath: './assets/models/deer_winter.glb',
+    modelPath: './assets/cc0/anim_stag.glb',
     desc: '閃耀晶藍冰角的冬之靈鹿，能在戰場降下大雪。',
   },
 
@@ -79,7 +79,7 @@ export const SPECIES = {
     elems: ['water'], catchRate: 0.72,
     base: { hp: 54, mp: 90, atk: 42, def: 52, spAtk: 56, spDef: 56, spd: 46 },
     skills: ['SK_ATK', 'SK_WA01', 'SK_WA02'],
-    modelPath: './assets/models/dew_slime.glb',
+    modelPath: './assets/cc0/anim_slime.glb',
     desc: '晶瑩彈跳的草地水靈，新手封印師最常遇見的可愛夥伴。',
   },
   dusk_moth: {
@@ -87,7 +87,7 @@ export const SPECIES = {
     elems: ['dark', 'wind'], catchRate: 0.62,
     base: { hp: 50, mp: 100, atk: 44, def: 44, spAtk: 64, spDef: 58, spd: 66 },
     skills: ['SK_ATK', 'SK_DK01', 'SK_DK02', 'SK_WI01'],
-    modelPath: './assets/models/dusk_moth.glb',
+    modelPath: './assets/cc0/anim_bat.glb',
     desc: '擅長「幽夜催眠」的夜光飛蛾，隊伍中帶一隻能大大提高封印率！',
   },
 };

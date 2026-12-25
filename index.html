@@ -25,7 +25,6 @@
         <span id="rank-badge" class="rank-tag">見習封印師 · 圖鑑 4/10</span>
       </div>
       <div class="quick-actions pointer-auto">
-        <button id="btn-tripo" class="glass-pill action-chip" style="border-color:#38bdf8;color:#0369a1;">📦 載入 Tripo .glb</button>
         <button id="btn-party" class="glass-pill action-chip">🐾 隊伍與 7 圍圖鑑</button>
         <button id="btn-test-2v2" class="glass-pill action-chip highlight">🔥 測試 2v2 合體技對戰</button>
         <button id="btn-test-lv1" class="glass-pill action-chip">★ 測試 Lv.1 靈鹿封印</button>
@@ -59,41 +58,6 @@
     </div>
 
     <div id="battle-log" class="glass-pill battle-log">戰鬥開始！</div>
-  </div>
-
-  <!-- TRIPO 3D RIGGED GLB LIVE IMPORTER MODAL -->
-  <div id="tripo-modal" class="modal-backdrop hidden">
-    <div class="glass-card modal-box" style="width:min(540px, 95vw);">
-      <div class="modal-header">
-        <div>
-          <div style="font-size:17px;font-weight:800;">📦 匯入 Tripo 3D 骨骼動畫 `.glb` 即時測試</div>
-          <div style="font-size:12px;color:#475569;margin-top:2px;">選擇要替換的角色／怪獸，上傳從 Tripo 網頁版下載的綁骨 `.glb`，遊戲會自動對齊身高並播放骨骼動畫！</div>
-        </div>
-        <button id="btn-close-tripo" class="glass-pill action-chip">✕ 關閉</button>
-      </div>
-      <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px;font-size:13px;">
-        <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
-          1. 選擇要替換的對象
-          <select id="tripo-target" style="padding:8px 10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-size:13px;">
-            <option value="sprout_rabbit">🌿 芽耳兔（目前跟隨先發 1）</option>
-            <option value="flame_fox">🔥 焰尾狐（2v2 先發 2）</option>
-            <option value="thunder_squirrel">⚡ 雷松鼠</option>
-            <option value="frost_penguin">❄️ 霜冠企鵝</option>
-            <option value="deer_spring">🌸 春櫻靈鹿（野外明雷＆對戰）</option>
-            <option value="deer_summer">☀️ 夏焰靈鹿</option>
-            <option value="player">🧭 主角冒險家</option>
-          </select>
-        </label>
-        <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
-          2. 選擇 Tripo 匯出的 `.glb` 檔案
-          <input id="tripo-file" type="file" accept=".glb,.gltf" style="padding:10px;border-radius:10px;border:2px dashed #38bdf8;background:rgba(255,255,255,0.8);cursor:pointer;" />
-        </label>
-        <div id="tripo-status" style="padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.06);font-size:12px;color:#334155;">
-          等待選擇 `.glb` 檔案…（建議於 Tripo 匯出 GLB、啟用 Auto Rig 與 Idle/Walk/Attack 動作）
-        </div>
-        <div id="tripo-clips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-      </div>
-    </div>
   </div>
 
   <!-- PARTY & 7-STAT GRADE MODAL -->
